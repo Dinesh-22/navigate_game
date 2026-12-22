@@ -2,36 +2,35 @@
 
 ## Current milestone
 
-The streaming Chennai build is playable, with six starting neighborhoods and an offline citywide source library. The procedural fixture remains available for regression tests and checkouts without generated world data.
+The Marina Beach / Kamarajar Salai reference district has had its first full visual and motion overhaul (M0–M8 first pass). Quality is not yet at the 8/10 target. See [VISUAL_AUDIT.md](VISUAL_AUDIT.md).
 
 ## Completed
 
-- Static Next.js app with a Three.js WebGPU/WebGL 2 engine, two vehicles, fixed-step Rapier collisions, chase camera and HUD.
-- Downloaded and checked city and buffered OpenStreetMap extracts. Built an offline SVG map and downloaded a bounded PMTiles basemap.
-- Acquired DataMeet boundaries, 15 Overture GeoParquet layers (14 populated), four Microsoft footprint tiles, Copernicus elevation, ESA land cover, and Sentinel-2 true-colour data.
-- Cached all 160 Panoramax images returned by the area query, five curated Wikimedia originals, and 5,866 Commons geotags. Collected three levels of detail for each vehicle candidate and the MakeHuman base mesh and rig.
-- Generated 3,898 projected city tiles, a whole-city map and a routing graph. Added a minimap, destination routing, turn cues, licensed player vehicles, and original simulated traffic informed by the supplied Chennai photos.
-- Added an optional local relay for MTC bus-derived speed observations. Simulated vehicles use the observations where nearby roads match.
+- Static Next.js app, Three.js WebGPU with WebGL 2 fallback, Rapier collision, city map, routing and optional live speeds.
+- 3,898 projected city tiles plus an enriched 2 km Marina window: Microsoft footprints, kerbs, planting, lighthouse, signals, crossings, bus stops and beach props.
+- Worker tile meshing, shader facades with nearby trim, Tamil/English shop signs, kerbs, markings, lamps, utility lines, palms, broadleaf trees, sand and animated sea.
+- Morning, midday, golden and night presets. Low, Standard, High and Film quality with adaptive resolution.
+- Spring chase camera, hood view (C), drag to look, body pitch and roll, steered wheels.
+- Instanced left-hand traffic that obeys mapped signals, and pedestrians whose stride follows distance walked.
 
 ## Important paths
 
-- [Chennai source catalog](CHENNAI_DATA.md) records coverage, licensing, and local commands.
-- `data/raw/chennai/` holds ignored local downloads, preview maps, image credits and checksum inventory.
-- `tools/world/` holds extraction, tile generation, imagery acquisition, and validation utilities.
-- `src/game/`, `src/world/`, and `src/workers/` own streaming, driving, traffic and offline routing. Generated browser data lives under `public/world/generated/`.
+- `src/world/tile-mesh.ts` builds geometry. `src/game/city-materials.ts` holds shaders. `src/game/city-render.ts` assembles tiles.
+- `src/game/{city-traffic,pedestrians,street-graph,street-models}.ts` run street life. `camera-rig.ts`, `quality.ts` and `coastal-light.ts` cover presentation.
+- World rebuild: `tools/world/generate-drive-world.py`, then `tools/world/marina.py`.
+- Checks: `tests/shots.mjs` (fixed cameras) and `tests/profile.mjs` (scripted drive). [Results](PERFORMANCE.md).
 
 ## Last checks
 
-- OSM publisher checksum matched and both extracts have zero missing way nodes. Verified PMTiles, Microsoft gzip shards, GeoParquet metadata and asset file signatures.
-- Lint, TypeScript, static build, seven Vitest tests, and four hardware-browser Playwright tests passed. Verified routes between all six starting neighborhoods and rendered the city drive and full-map route in Chromium.
-- Previous fixture baseline at 1440 × 900 on an RTX 4060 Laptop GPU was 144.9 median FPS and 7.0 ms p95 on both renderers.
+Lint, typecheck, production build, 14 Vitest tests and 4 hardware Playwright tests pass. High holds 60 FPS at 1080p on the RTX 4060 Laptop GPU.
 
 ## Next three tasks
 
-1. Profile the streaming city on a repeatable drive and tune tile residency and traffic rendering.
-2. Validate more flyovers and junctions against the city data, then refine traffic and collision behaviour.
-3. Add distinctive Chennai landmarks, street-level materials and pedestrian assets.
+1. Architecture density: compound walls and gates, recessed shopfronts, scanned plaster and asphalt textures, and Marina landmark models.
+2. Cross-fade detail rings, add a second shadow cascade and turn traffic wheels.
+3. Pedestrian crossing behaviour, more body variety and ambient audio. Then extend `marina.py` enrichment to Mylapore and Santhome.
 
 ## Blockers
 
-Street imagery has partial spatial coverage. Wikimedia rate limits affect bulk image retrieval, and Mapillary needs API access. The licensed map and terrain data can support city-engine work now.
+- `pnpm` is not on PATH, and Playwright's pinned browser is not installed. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a cached headless shell. System Chrome gets no GPU in headless mode here.
+- Mapillary needs API access, and Wikimedia limits bulk retrieval.

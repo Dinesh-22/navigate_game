@@ -2,12 +2,12 @@ import type { DriverInput } from "./driving";
 
 const DRIVE_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight",
-  "Space", "Escape", "KeyR", "KeyM",
+  "Space", "Escape", "KeyR", "KeyM", "KeyC",
 ]);
 
 export function attachInput(
   canvas: HTMLCanvasElement,
-  actions: { pause(): void; reset(): void; map?(): void },
+  actions: { pause(): void; reset(): void; map?(): void; camera?(): void },
 ) {
   const held = new Set<string>();
   const clear = () => held.clear();
@@ -19,6 +19,7 @@ export function attachInput(
     if (event.code === "Escape") actions.pause();
     if (event.code === "KeyR") actions.reset();
     if (event.code === "KeyM") actions.map?.();
+    if (event.code === "KeyC") actions.camera?.();
   };
   const up = (event: KeyboardEvent) => held.delete(event.code);
   canvas.addEventListener("keydown", down);

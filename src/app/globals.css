@@ -267,7 +267,7 @@ kbd:last-of-type { margin-right: 4px; }
   background:#23292a; color:var(--ink); border:1px solid #67716b; border-radius:3px; padding:7px 8px; font:13px Arial,sans-serif;
 }
 .route-label { text-transform:uppercase; }
-.fixture-note[href] { pointer-events:auto; text-decoration:none; }
+.fixture-note a { color:inherit; pointer-events:auto; text-decoration:none; }
 .drive-map { position:absolute; bottom:83px; left:clamp(20px,4vw,68px); display:grid; gap:6px; pointer-events:auto; }
 .mini-map { display:grid; padding:0; border:1px solid #c1a88a9e; border-radius:4px; overflow:hidden; color:var(--ink); background:#182729ec; text-align:left; }
 .mini-map canvas { display:block; width:clamp(148px,19vw,228px); height:auto; }

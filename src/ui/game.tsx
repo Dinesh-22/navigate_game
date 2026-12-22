@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type Backend, createEngine, type GameEngine, type Telemetry } from "../game/engine";
+import type { Quality } from "../game/quality";
+import type { TimeOfDay } from "../game/coastal-light";
 import type { VehicleKind } from "../game/driving";
 import type { Observation } from "../game/live-traffic";
 import { CityMap, MiniMap } from "./city-map";
@@ -13,6 +15,8 @@ const vehicles = [
   { kind: "motorcycle", title: "Motorcycle", detail: "Quick steering" },
 ] as const;
 
+const presets: Quality[] = ["low", "standard", "high", "film"];
+
 type Screen = "loading" | "garage" | "driving" | "paused" | "error";
 
 function Key({ children }: { children: string }) {
@@ -21,9 +25,10 @@ function Key({ children }: { children: string }) {
 
 function ControlRow() {
   return (
-    <div className="controls" aria-label="Keyboard controls. W A S D or arrow keys to drive, Space to brake, R to restart, Escape to pause.">
+    <div className="controls" aria-label="Keyboard controls. W A S D or arrow keys to drive, Space to brake, C to change camera, drag to look around, R to restart, Escape to pause.">
       <span><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</span>
       <span><Key>Space</Key> Brake</span>
+      <span><Key>C</Key> Camera</span>
       <span><Key>R</Key> Restart</span>
       <span><Key>Esc</Key> Pause</span>
     </div>
@@ -47,9 +52,10 @@ export default function Game() {
   const [city, setCity] = useState<City>();
   const [zone, setZone] = useState<Spawn>();
   const [loadingText, setLoadingText] = useState("Loading Chennai map");
+  const [quality, setQuality] = useState<Quality>("high");
   const [moving, setMoving] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const [evening, setEvening] = useState(false);
+  const [time, setTime] = useState<TimeOfDay>("morning");
   const [destination, setDestination] = useState<Point>();
   const [route, setRoute] = useState<Route>();
   const [routeStatus, setRouteStatus] = useState("");
@@ -98,7 +104,8 @@ export default function Game() {
     const forceWebGL = attempt.fallback || (attempt.id === 0 && query.get("renderer") === "webgl");
     let current: GameEngine | undefined;
 
-    void createEngine(host.current, { forceWebGL, signal: abort.signal, fixture: query.get("fixture")==="1" }, {
+    void createEngine(host.current, { forceWebGL, signal: abort.signal, fixture: query.get("fixture")==="1",
+      quality: presets.find(preset => preset === query.get("quality")), adaptive: !diagnosticMode }, {
       map() {
         if (!engine.current?.city) return;
         engine.current.pause();
@@ -122,8 +129,14 @@ export default function Game() {
       }
       current = created;
       engine.current = created;
-      if (diagnosticMode) window.madrasDriveDiagnostics = created.inspect;
+      if (diagnosticMode) {
+        window.madrasDriveDiagnostics = created.inspect;
+        window.madrasDriveView = created.view;
+        window.madrasDrivePilot = created.setPilot;
+      }
       setBackend(created.backend);
+      setQuality(created.inspect().quality);
+      setTime("morning");
       setCity(created.city ?? undefined);
       setZone(created.city?.spawns[0]);
       setScreen("garage");
@@ -238,9 +251,19 @@ export default function Game() {
               onChange={event=>void chooseZone(event.target.value)}>
               {city.spawns.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
             </select></label>
-            <button className="quiet-button" aria-pressed={evening} onClick={()=>{
-              engine.current?.setEvening(!evening);setEvening(!evening);
-            }}>{evening?"Evening":"Daylight"}</button>
+            <label>Time <select aria-label="Time of day" value={time} disabled={moving || screen === "loading"} onChange={event=>{
+              const next=event.target.value as TimeOfDay;
+              engine.current?.setTime(next);setTime(next);
+            }}>
+              <option value="morning">Early morning</option><option value="midday">Midday</option>
+              <option value="golden">Golden hour</option><option value="night">Night</option>
+            </select></label>
+            <label>Graphics <select aria-label="Graphics quality" value={quality} disabled={moving || screen === "loading"} onChange={event=>{
+              const next=event.target.value as Quality;
+              engine.current?.setQuality(next);setQuality(next);
+            }}>
+              <option value="low">Low</option><option value="standard">Standard</option><option value="high">High</option><option value="film">Film</option>
+            </select></label>
           </div>}
           <fieldset disabled={screen === "loading" || moving} className="vehicle-picker">
             <legend>Choose your vehicle</legend>
@@ -331,7 +354,8 @@ export default function Game() {
       {(garageVisible || isDriving) && (
         <footer className="bottom-bar">
           <ControlRow />
-          {city ? <a className="fixture-note" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> : garageVisible && <span className="fixture-note">MARINA DRIVING PROTOTYPE</span>}
+          {city ? <span className="fixture-note"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+            {" · Microsoft footprints · modified Copernicus Sentinel data · "}<a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noreferrer">© ESA WorldCover 2021</a></span> : garageVisible && <span className="fixture-note">MARINA DRIVING PROTOTYPE</span>}
         </footer>
       )}
     </main>

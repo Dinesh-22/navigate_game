@@ -11,3 +11,15 @@ React owns the screen states and a sampled HUD. The Three.js engine owns the sce
 ## Citywide offline source library
 
 Use the Greater Chennai Corporation polygon and a context buffer for acquisition. OpenStreetMap supplies the primary road topology. Keep supplementary buildings, satellite imagery and reference photos in separate offline layers with their original provenance. The game should consume bounded generated tiles and approved assets from this library.
+
+## Worker-built tiles and shader facades
+
+`src/world/tile-mesh.ts` turns a tile into transferable buffers inside the tile worker, so the main thread only uploads. One TSL material draws windows, grilles, shutters, weathering and night lighting from wall-space coordinates. Real geometry is limited to silhouettes such as sunshades, balconies, parapets and tanks, and only for nearby tiles. The proportions in the mesher and `facadeMaterial` must be changed together.
+
+## Measured data and estimates
+
+Road alignment, footprints, lighthouse size, signals, crossings and bus stops are mapped. These are estimates: untagged building heights, the 9.6 m width of untagged one-way main carriageways at Marina, façades, shops, lamps, trees, beach stalls and boats. Tile buildings carry `heightSource` where known.
+
+## Lighting presets and post-processing
+
+Four presets drive sun, sky, fog, image-based light and exposure together through shared uniforms. High uses 4× MSAA and light bloom. Film adds half-resolution GTAO and supersampling. Temporal anti-aliasing was skipped because moving leaves and instanced traffic lack motion vectors. WebGL 2 renders directly without the post chain.

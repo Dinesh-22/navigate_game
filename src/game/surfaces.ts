@@ -1,17 +1,17 @@
 import { BackSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 import { color, float, mix, mx_noise_float, positionLocal, positionWorld, time, uniform, uv, vec2, vec3 } from "three/tsl";
 
-export const SUN_DIRECTION = new Vector3(0.48, 0.2, -0.86).normalize();
+export const SUN_DIRECTION = new Vector3(0.76, 0.54, -0.36).normalize();
 
 export function skyMaterial(evening = uniform(0)) {
   const direction = positionLocal.normalize();
   const rise = direction.y.max(0);
   const glow = direction.dot(uniform(SUN_DIRECTION)).max(0);
   const cloudUv = direction.xz.div(rise.add(0.28));
-  const clouds = mx_noise_float(cloudUv.mul(vec2(3, 12))).smoothstep(0.19, 0.46)
+  const clouds = mx_noise_float(cloudUv.mul(vec2(3, 12))).smoothstep(0.04, 0.55)
     .mul(rise.smoothstep(0.015, 0.2)).mul(float(1).sub(rise.smoothstep(0.45, 0.78)));
-  const sky = mix(color(0xf8b990), color(0x6a98ae), rise.smoothstep(0.01, 0.66));
-  const lit = mix(sky, color(0xffddbc), clouds.mul(0.63));
+  const sky = mix(color(0xf6dfc9), color(0x4887be), rise.smoothstep(0.01, 0.45));
+  const lit = mix(sky, color(0xfff9ef), clouds.mul(0.63));
   const sun = color(0xffd5a0).mul(glow.pow(22).mul(0.72).add(glow.smoothstep(0.9992, 0.99965).mul(4)));
 
   const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
@@ -21,8 +21,8 @@ export function skyMaterial(evening = uniform(0)) {
 
 export function grainMaterial(dark: number, light: number, roughness = 0.95) {
   const material = new MeshStandardNodeMaterial({ roughness });
-  const coarse = mx_noise_float(positionWorld.mul(0.31)).mul(0.28);
-  const grain = mx_noise_float(positionWorld.mul(19)).mul(0.62);
+  const coarse = mx_noise_float(positionWorld.mul(0.31)).mul(0.62);
+  const grain = mx_noise_float(positionWorld.mul(32)).mul(0.84);
   material.colorNode = mix(color(dark), color(light), coarse.add(grain).add(0.5).clamp());
   return material;
 }

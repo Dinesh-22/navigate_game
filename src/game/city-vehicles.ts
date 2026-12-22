@@ -17,9 +17,9 @@ export async function loadCityVehicle(kind:VehicleKind, renderer:WebGPURenderer)
   scene.position.y=-new Box3().setFromObject(scene).min.y;
   const shell=new Group();
   shell.add(scene);
-  const wheels:{node:Object3D;base:Quaternion}[]=[];
+  const wheels:{node:Object3D;base:Quaternion;front:boolean}[]=[];
   scene.traverse(node=>{
-    if(/^wheel_(FL|FR|RL|RR|F|R)$/.test(node.name)) wheels.push({node,base:node.quaternion.clone()});
+    if(/^wheel_(FL|FR|RL|RR|F|R)$/.test(node.name)) wheels.push({node,base:node.quaternion.clone(),front:/^wheel_F/.test(node.name)});
   });
   if(kind==="car") {
     const steering=scene.getObjectByName("steering_wheel");
@@ -58,14 +58,21 @@ export async function loadCityVehicle(kind:VehicleKind, renderer:WebGPURenderer)
   }
   const group=new Group();
   group.add(shell);
-  const spin=new Quaternion();
+  const spin=new Quaternion(), turn=new Quaternion(), upright=new Vector3(0,1,0);
   return {
     group,
     licensed: true,
-    animate(lean:number,wheelAngle:number) {
-      shell.rotation.z=lean*(kind==="car"?0.042:0.35);
+    animate(lean:number,wheelAngle:number,steer=0,pitch=0,bounce=0) {
+      // Motorcycles lean into a turn. Car bodies roll away from it.
+      shell.rotation.z=lean*(kind==="car"?-0.038:0.5*Math.min(1,0.55+Math.abs(lean)*0.45));
+      shell.rotation.x=pitch*(kind==="car"?1:0.7);
+      shell.position.y=bounce;
       spin.setFromAxisAngle(axis,-wheelAngle);
-      for(const {node,base} of wheels) node.quaternion.copy(base).multiply(spin);
+      turn.setFromAxisAngle(upright,steer*(kind==="car"?1:0.4));
+      for(const {node,base,front} of wheels) {
+        node.quaternion.copy(base).multiply(spin);
+        if(front) node.quaternion.premultiply(turn);
+      }
     },
   };
 }
