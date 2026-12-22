@@ -41,6 +41,8 @@ Pull requests from this repository get a preview. Pushes to `main` go to product
 
    The deploy job is skipped until `VERCEL_ENABLED` is `true`.
 
+   Then deploy the current `main` with `gh workflow run ci.yml --ref main`, or use Run workflow on the Actions page.
+
 5. **Optional approval gate.** In GitHub, open Settings → Environments → `production` and add required reviewers.
 
 ## Releasing

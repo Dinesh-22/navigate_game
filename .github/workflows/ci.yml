@@ -2,9 +2,11 @@ name: CI and deploy
 
 on:
   push:
-    branches: [main, marina-overhaul]
+    branches: [main]
   pull_request:
     branches: [main]
+  # Deploys the current main branch on demand, for example right after the first setup.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,19 +37,19 @@ jobs:
     needs: verify
     if: >-
       vars.VERCEL_ENABLED == 'true' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
-      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      name: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
       url: ${{ steps.deploy.outputs.url }}
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      TARGET: ${{ github.event_name == 'push' && 'production' || 'preview' }}
-      PROD: ${{ github.event_name == 'push' && '--prod' || '' }}
+      TARGET: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+      PROD: ${{ github.event_name != 'pull_request' && '--prod' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -75,7 +77,7 @@ jobs:
           url=$(vercel deploy --prebuilt $PROD --token="$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Check that the city data is live
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: |
           curl --fail --silent --show-error --location --retry 5 --output /dev/null "${{ steps.deploy.outputs.url }}/play" ||
             echo "::warning::The deployment URL is protected or not ready. Open the production domain to check."
