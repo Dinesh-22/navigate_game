@@ -1,243 +1,182 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Observation } from "../game/live-traffic";
-import type { Telemetry } from "../game/engine";
-import { CITY_URL, type City, type Point, type Road } from "../world/chennai";
-import { routeCue, type Route } from "../world/navigation";
+import { CATEGORIES, type Atlas, type Place } from "../world/atlas";
+import type { City, Point } from "../world/chennai";
+import type { Route } from "../world/navigation";
+import { drawArrow, drawBlip, drawPin, MAP, roadCells, strokeRoads, useBase } from "./map-base";
 
-type Position = Pick<Telemetry,"x"|"z"|"heading">;
-type View = { x:number;z:number;scale:number };
-type MapProps = { coverage?:Observation[]; status?:string; city:City; position:Position; target?:Point; route?:Route; select: (point:Point)=>void; close:()=>void };
+export type Pick = { name: string; tamil: string; point: Point };
+type Props = {
+  city: City; atlas?: Atlas; coverage: Observation[]; status: string; position: Position; target?: Point; route?: Route; busy: boolean;
+  travel: (pick: Pick) => void; navigate: (pick: Pick) => void; close: () => void;
+};
+type Position = { x: number; z: number; heading: number };
+type View = { x: number; z: number; scale: number };
+const MAX_SCALE = 1.6;
 
-function drawRoute(ctx:CanvasRenderingContext2D, points:Point[], project:(x:number,z:number)=>Point, width:number) {
-  if(points.length<2) return;
-  ctx.beginPath();
-  points.forEach(([x,z],i)=>{
-    const [px,pz]=project(x,z);
-    if(i) ctx.lineTo(px,pz);
-    else ctx.moveTo(px,pz);
-  });
-  ctx.lineJoin="round";
-  ctx.lineCap="round";
-  ctx.strokeStyle="#141f24";
-  ctx.lineWidth=width+2;
-  ctx.stroke();
-  ctx.lineWidth=width;
-  ctx.strokeStyle="#ffbd79";
-  ctx.stroke();
-}
+const distance = (place: Place, at: Position) => { const m = Math.hypot(place[4] - at.x, place[5] - at.z); return m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`; };
+const toPick = (place: Place): Pick => ({ name: place[0], tamil: place[1], point: [place[4], place[5]] });
 
-function player(ctx:CanvasRenderingContext2D, x:number,y:number, heading:number,size:number) {
-  ctx.save();
-  ctx.translate(x,y);
-  ctx.rotate(heading*Math.PI/180);
-  ctx.beginPath();
-  ctx.moveTo(0,-size);
-  ctx.lineTo(size*0.65,size*0.72);
-  ctx.lineTo(0,size*0.35);
-  ctx.lineTo(-size*0.65,size*0.72);
-  ctx.closePath();
-  ctx.lineWidth=2.5;
-  ctx.strokeStyle="#102129";
-  ctx.stroke();
-  ctx.fillStyle="#fff1d8";
-  ctx.fill();
-  ctx.restore();
-}
+export function CityMap({ city, atlas, coverage, status, position, target, route, busy, travel, navigate, close }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null), dialog = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
+  const base = useBase(), cells = useMemo(() => atlas && roadCells(atlas), [atlas]);
+  const [mode, setMode] = useState<"travel" | "route">("travel");
+  const [query, setQuery] = useState(""), typed = useDeferredValue(query);
+  const [category, setCategory] = useState(-1);
+  const [hover, setHover] = useState<{ x: number; y: number; text: string }>();
+  const [size, setSize] = useState({ width: 1, height: 1 });
+  const [view, setView] = useState<View>({ x: position.x, z: position.z, scale: 0.16 });
+  const gesture = useRef<{ x: number; y: number; view: View; drag: boolean }>(undefined);
+  const spots = useRef<{ x: number; y: number; place: Place }[]>([]);
+  const [left, top, right, bottom] = city.bounds, least = Math.min(size.width / (right - left), size.height / (bottom - top)) * 0.95;
 
-function useBasemap() {
-  const [image,setImage]=useState<HTMLImageElement>();
-  useEffect(()=>{
-    const next=new Image();
-    let canceled=false;
-    next.onload=()=>{if(!canceled)setImage(next);};
-    next.src=`${CITY_URL}map.webp`;
-    return ()=>{canceled=true;};
-  },[]);
-  return image;
-}
+  const results = useMemo(() => {
+    if (!atlas) return [];
+    const at = { x: position.x, z: position.z };
+    if (typed.trim()) return atlas.search(typed, at.x, at.z, 60).filter(p => category < 0 || p[2] === category);
+    if (category < 0) return atlas.places.filter(p => p[3] === 0 || (p[2] === 1 && p[3] === 1)).sort((a, b) => a[3] * 4000 + Math.hypot(a[4] - at.x, a[5] - at.z) - b[3] * 4000 - Math.hypot(b[4] - at.x, b[5] - at.z)).slice(0, 140);
+    return atlas.places.filter(p => p[2] === category).sort((a, b) => a[3] * 2500 + Math.hypot(a[4] - at.x, a[5] - at.z) - b[3] * 2500 - Math.hypot(b[4] - at.x, b[5] - at.z)).slice(0, 80);
+  }, [atlas, typed, category, position.x, position.z]);
 
-export function MiniMap({city, position, route, target, roads, open}: Omit<MapProps,"select"|"close"> & {roads:()=>Road[];open:()=>void}) {
-  const canvas=useRef<HTMLCanvasElement>(null);
-  const image=useBasemap();
-  useEffect(()=>{
-    const display=canvas.current;
-    const ctx=display?.getContext("2d");
-    if(!ctx||!display) return;
-    const w=display.width,h=display.height;
-    const scale=0.58;
-    const project=(x:number,z:number):Point=>[(x-position.x)*scale+w/2,(z-position.z)*scale+h/2];
-    ctx.fillStyle="#24383e";
-    ctx.fillRect(0,0,w,h);
-    if(image) {
-      const [l,t,r,b]=city.bounds;
-      const [x,y]=project(l,t);
-      ctx.drawImage(image,x,y,(r-l)*scale,(b-t)*scale);
-    }
-    for(const [x,z,nx,nz,,kind] of roads()) {
-      const [px,py]=project(x,z), [qx,qy]=project(nx,nz);
-      if((px<0&&qx<0)||(px>w&&qx>w)||(py<0&&qy<0)||(py>h&&qy>h)) continue;
-      ctx.strokeStyle=kind<=3?"#9fa79a":"#707d7b";
-      ctx.lineWidth=kind<=3?2.3:1.2;
-      ctx.beginPath();
-      ctx.moveTo(px,py);
-      ctx.lineTo(qx,qy);
-      ctx.stroke();
-    }
-    if(route) drawRoute(ctx,route.points,project,4.4);
-    if(target) {
-      const [x,y]=project(...target);
-      ctx.fillStyle="#ffbd79";
-      ctx.fillRect(x-3,y-3,6,6);
-    }
-    player(ctx,w/2,h/2,position.heading,10);
-    ctx.font="bold 12px monospace";
-    ctx.fillStyle="#f4e4cd";
-    ctx.fillText("N",10,17);
-  },[city,image,position,route,target,roads]);
-
-  const cue=route && routeCue(route.points,[position.x,position.z]);
-  return <button className="mini-map" onClick={open} aria-label="Open Chennai city map">
-    <canvas ref={canvas} width={276} height={170} aria-hidden="true"/>
-    <span><strong>{cue ? `${cue.symbol} ${cue.text}` : "CHENNAI"}</strong><small>{cue ? (cue.metres>=1000 ? `${(cue.metres/1000).toFixed(1)} km` : `${Math.round(cue.metres/10)*10} m`) : "MAP  M"}</small></span>
-  </button>;
-}
-
-export function CityMap({city,position,target,route,coverage,status,select,close}: MapProps) {
-  const canvas=useRef<HTMLCanvasElement>(null);
-  const dialog=useRef<HTMLDivElement>(null);
-  const image=useBasemap();
-  const [ready,setReady]=useState(false);
-  const [showTraffic,setShowTraffic]=useState(true);
-  const [size,setSize]=useState({width:1,height:1});
-  const [view,setView]=useState<View>({x:0,z:0,scale:0});
-  const gesture=useRef<{x:number;y:number;startX:number;startY:number;drag:boolean}|undefined>(undefined);
-
-  const [left,top,right,bottom]=city.bounds;
-  const min=Math.min(size.width/(right-left),size.height/(bottom-top))*0.91;
-  const scale=view.scale||min;
-  const x=view.scale?view.x:(left+right)/2,z=view.scale?view.z:(top+bottom)/2;
-
-  useEffect(()=>{
-    dialog.current?.focus();
-    const element=canvas.current;
-    if(!element) return;
-    const observer=new ResizeObserver(()=>{
-      const width=Math.max(1,Math.round(element.clientWidth));
-      const height=Math.max(1,Math.round(element.clientHeight));
-      setSize({width,height});
-    });
+  useEffect(() => {
+    search.current?.focus();
+    const element = canvas.current!;
+    const observer = new ResizeObserver(() => setSize({ width: Math.max(1, element.clientWidth), height: Math.max(1, element.clientHeight) }));
     observer.observe(element);
-    return ()=>observer.disconnect();
-  },[]);
+    // React attaches wheel listeners passively, which would let the page scroll.
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const box = element.getBoundingClientRect(), dx = event.clientX - box.left - box.width / 2, dz = event.clientY - box.top - box.height / 2;
+      setView(v => { const scale = Math.max(0.018, Math.min(MAX_SCALE, v.scale * Math.exp(-event.deltaY * 0.0016))); return { x: v.x + dx / v.scale - dx / scale, z: v.z + dz / v.scale - dz / scale, scale }; });
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    return () => { observer.disconnect(); element.removeEventListener("wheel", wheel); };
+  }, []);
 
-  useEffect(()=>{
-    const context=canvas.current?.getContext("2d");
-    if(!context) return;
-    const {width,height}=size;
-    const [l,t]=[(left-x)*scale+width/2,(top-z)*scale+height/2];
-    context.fillStyle="#15282f";
-    context.fillRect(0,0,width,height);
-    if(image) {
-      context.drawImage(image,l,t,(right-left)*scale,(bottom-top)*scale);
+  useEffect(() => {
+    const ctx = canvas.current?.getContext("2d", { alpha: false });
+    if (!ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), { width, height } = size, { x, z, scale } = view;
+    if (ctx.canvas.width !== Math.round(width * dpr) || ctx.canvas.height !== Math.round(height * dpr)) { ctx.canvas.width = Math.round(width * dpr); ctx.canvas.height = Math.round(height * dpr); }
+    const pixel = (px: number, pz: number): Point => [(px - x) * scale + width / 2, (pz - z) * scale + height / 2];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#1b1f23"; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, (width / 2 - x * scale) * dpr, (height / 2 - z * scale) * dpr);
+    if (base) ctx.drawImage(base, left, top, right - left, bottom - top);
+    if (cells) strokeRoads(ctx, cells, [x - width / 2 / scale, z - height / 2 / scale, x + width / 2 / scale, z + height / 2 / scale], scale);
+    for (const { kph, coords } of coverage) {
+      ctx.beginPath(); coords.forEach(([px, pz], i) => i ? ctx.lineTo(px, pz) : ctx.moveTo(px, pz));
+      ctx.lineWidth = 2.4 / scale; ctx.strokeStyle = kph < 13 ? "#ff5d4d" : kph < 23 ? "#ffb347" : "#55d08a"; ctx.stroke();
     }
-    const toPixel=(px:number,pz:number):Point=>[(px-x)*scale+width/2,(pz-z)*scale+height/2];
-    if(showTraffic && coverage?.length) {
-      context.lineWidth=1.6;
-      for(const {kph,coords} of coverage) {
-        context.beginPath();
-        coords.forEach(([x,z],i)=>{
-          const [px,py]=toPixel(x,z);
-          if(i) context.lineTo(px,py);
-          else context.moveTo(px,py);
-        });
-        context.strokeStyle=kph<13?"#dc715e":kph<23?"#dcb379":"#71ac98";
-        context.stroke();
+    if (route) for (const [w, color] of [[8, "#2a0d45"], [5, MAP.route]] as const) { ctx.beginPath(); route.points.forEach(([px, pz], i) => i ? ctx.lineTo(px, pz) : ctx.moveTo(px, pz)); ctx.lineWidth = w / scale; ctx.strokeStyle = color; ctx.stroke(); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // More places appear with zoom. A coarse grid keeps blips and labels from piling up.
+    const limit = scale < 0.03 ? 0 : scale < 0.075 ? 1 : scale < 0.14 ? 2 : scale < 0.28 ? 3 : scale < 0.5 ? 4 : 5;
+    const drawn: { x: number; y: number; place: Place }[] = [], dots = new Set<number>(), labels: [number, number, number, string, string, boolean][] = [];
+    const wanted = category >= 0 ? atlas?.places.filter(p => p[2] === category) : atlas?.places;
+    for (const place of wanted ?? []) {
+      if (place[3] > limit + (category >= 0 ? 2 : 0)) { if (category < 0) break; continue; }
+      const [px, py] = pixel(place[4], place[5]);
+      if (px < -20 || py < -10 || px > width + 20 || py > height + 10) continue;
+      const area = place[2] === 0;
+      if (!area) {
+        const cell = Math.floor(px / 20) * 4096 + Math.floor(py / 20);
+        if (dots.has(cell) || dots.has(cell + 1) || dots.has(cell + 4096)) continue;
+        dots.add(cell);
+        const kind = CATEGORIES[place[2]];
+        ctx.save(); ctx.translate(px, py); drawBlip(ctx, kind.color, kind.mark, place[3] <= 1 ? 8 : 6.5); ctx.restore();
       }
+      drawn.push({ x: px, y: py, place });
+      if (!area && place[3] > 1 && scale < 0.32) continue;
+      ctx.font = area ? `800 ${place[3] === 0 ? 14 : 12}px Arial` : "600 11px Arial";
+      const text = area ? place[0].toUpperCase() : place[0], w = ctx.measureText(text).width, bx = area ? px - w / 2 : px + 11, by = py - 7;
+      if (labels.some(l => bx < l[0] + l[2] + 6 && bx + w + 6 > l[0] && by < l[1] + 17 && by + 17 > l[1])) { if (area) drawn.pop(); continue; }
+      labels.push([bx, by, w, text, ctx.font, area]);
     }
-    if(route) drawRoute(context,route.points,toPixel,4);
-    context.font="600 12px Arial";
-    for(const zone of city.spawns) {
-      const [px,py]=toPixel(zone.x,zone.z);
-      context.fillStyle="#b9d4c8";
-      context.strokeStyle="#14262c";
-      context.lineWidth=3;
-      context.beginPath();
-      context.arc(px,py,4,0,Math.PI*2);
-      context.stroke();
-      context.fill();
-      context.strokeText(zone.name,px+7,py-5);
-      context.fillText(zone.name,px+7,py-5);
+    for (const [bx, by, , text, font, area] of labels) {
+      ctx.font = font;
+      ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.lineWidth = 3.5; ctx.lineJoin = "round"; ctx.strokeStyle = "#0f1315e6"; ctx.strokeText(text, bx, by);
+      ctx.fillStyle = area ? "#f4e7cf" : "#e9edf0"; ctx.fillText(text, bx, by);
     }
-    if(target) {
-      const [px,py]=toPixel(...target);
-      context.beginPath();
-      context.arc(px,py,7,0,Math.PI*2);
-      context.fillStyle="#ffbd79";
-      context.fill();
-    }
-    player(context,...toPixel(position.x,position.z),position.heading,12);
-  },[image,city.spawns,size,left,top,right,bottom,x,z,position,route,scale,target,coverage,showTraffic]);
+    spots.current = drawn;
+    if (target) { ctx.save(); ctx.translate(...pixel(...target)); drawPin(ctx, 15); ctx.restore(); }
+    ctx.save(); ctx.translate(...pixel(position.x, position.z)); ctx.rotate(position.heading * Math.PI / 180); drawArrow(ctx, 13); ctx.restore();
+  }, [atlas, base, cells, category, coverage, view, size, left, top, right, bottom, position, route, target]);
 
-  function zoom(factor:number) {
-    setView({x,z,scale:Math.min(0.55,Math.max(min,scale*factor))});
-  }
+  const choose = (pick: Pick) => { if (!busy) (mode === "travel" ? travel : navigate)(pick); };
+  const spotAt = (px: number, py: number) => {
+    let best = 15, found: Place | undefined;
+    for (const spot of spots.current) { const d = Math.hypot(spot.x - px, spot.y - py); if (d < best) { best = d; found = spot.place; } }
+    return found;
+  };
+  const world = (px: number, py: number): Point => [view.x + (px - size.width / 2) / view.scale, view.z + (py - size.height / 2) / view.scale];
+  const zoom = (factor: number) => setView(v => ({ ...v, scale: Math.max(least, Math.min(MAX_SCALE, v.scale * factor)) }));
+  const title = (place: Place) => place[2] < 0 ? "Street" : CATEGORIES[place[2]].label;
 
   return <div className="map-backdrop" role="presentation">
     <section className="city-map" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="city-map-title" tabIndex={-1}
-      onKeyDown={event=>{
-        if(event.key==="Escape"||event.code==="KeyM") {event.preventDefault();close();}
-        if(event.key!=="Tab") return;
-        const controls=event.currentTarget.querySelectorAll<HTMLElement>("button, select, a");
-        const first=controls[0],last=controls[controls.length-1];
-        if(event.shiftKey&&document.activeElement===first) {event.preventDefault();last.focus();}
-        if(!event.shiftKey&&document.activeElement===last) {event.preventDefault();first.focus();}
+      onKeyDown={event => {
+        const typing = event.target instanceof HTMLInputElement;
+        if (event.key === "Escape" || (event.code === "KeyM" && !typing)) { event.preventDefault(); close(); }
+        if (event.key !== "Tab") return;
+        const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input, a"), first = controls[0], last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
-      <header>
-        <div><h2 id="city-map-title">Chennai</h2><p>City map and navigation</p></div>
-        <button className="quiet-button" onClick={close}>Close <span aria-hidden="true">×</span></button>
-      </header>
+      <aside className="map-side">
+        <header><h2 id="city-map-title">Chennai</h2><button className="quiet-button" onClick={close}>Close <span aria-hidden="true">×</span></button></header>
+        <div className="map-mode" role="group" aria-label="When you pick a place">
+          <button aria-pressed={mode === "travel"} onClick={() => setMode("travel")}>Go there now</button>
+          <button aria-pressed={mode === "route"} onClick={() => setMode("route")}>Set a route</button>
+        </div>
+        <input ref={search} type="search" aria-label="Search places and streets" placeholder={atlas ? `Search ${atlas.places.length.toLocaleString("en-IN")} places and streets` : "Loading places…"} value={query}
+          onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && results[0]) choose(toPick(results[0])); }} />
+        <div className="map-chips" role="group" aria-label="Place type">
+          <button aria-pressed={category < 0} onClick={() => setCategory(-1)}>All</button>
+          {CATEGORIES.map((item, i) => <button key={item.label} aria-pressed={category === i} onClick={() => setCategory(category === i ? -1 : i)}><i style={{ background: item.color }} />{item.label}</button>)}
+        </div>
+        <ul className="map-results" aria-label="Places">
+          {results.map(place => <li key={`${place[0]}${place[4]}_${place[5]}_${place[2]}`}>
+            <button disabled={busy} onClick={() => { setView(v => ({ x: place[4], z: place[5], scale: Math.max(v.scale, 0.3) })); choose(toPick(place)); }}>
+              <i style={{ background: place[2] < 0 ? "#8f989f" : CATEGORIES[place[2]].color }} /><span><strong>{place[0]}</strong><small>{place[1] && <span lang="ta">{place[1]} · </span>}{title(place)}</small></span><em>{distance(place, position)}</em>
+            </button></li>)}
+          {atlas && !results.length && <li className="map-empty">No match. Try a shorter name, or click the map.</li>}
+        </ul>
+        <footer>
+          <span className="map-route-summary" role="status">{status || (route ? `Route · ${(route.metres / 1000).toFixed(1)} km` : "")}</span>
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+        </footer>
+      </aside>
       <div className="city-map-view">
-        <canvas ref={canvas} aria-label="Citywide street map. Click to set a destination." width={size.width} height={size.height}
-          onPointerDown={event=>{
-            event.currentTarget.setPointerCapture(event.pointerId);
-            gesture.current={x:event.clientX,y:event.clientY,startX:x,startY:z,drag:false};
-            setReady(true);
-          }} onPointerMove={event=>{
-            const moving=gesture.current;
-            if(!moving) return;
-            const dx=event.clientX-moving.x,dz=event.clientY-moving.y;
-            if(Math.hypot(dx,dz)>5) moving.drag=true;
-            if(moving.drag) setView({x:moving.startX-dx/scale,z:moving.startY-dz/scale,scale});
-          }} onPointerCancel={()=>{gesture.current=undefined;setReady(false);}} onPointerUp={event=>{
-            const rect=event.currentTarget.getBoundingClientRect();
-            if(gesture.current&&!gesture.current.drag) {
-              select([x+(event.clientX-rect.left-size.width/2)/scale,z+(event.clientY-rect.top-size.height/2)/scale]);
-            }
-            gesture.current=undefined;
-            setReady(false);
-          }} data-dragging={ready}/>
-        <aside className="map-controls">
-          <button className="quiet-button" aria-label="Zoom in" onClick={()=>zoom(1.5)}>+</button>
-          <button className="quiet-button" aria-label="Zoom out" onClick={()=>zoom(1/1.5)}>−</button>
-          <button className="quiet-button" onClick={()=>setView({x:position.x,z:position.z,scale:0.31})}>My location</button>
-          <button className="quiet-button" onClick={()=>setView({x:0,z:0,scale:0})}>Entire city</button>
-          {Boolean(coverage?.length) && <button className="quiet-button" aria-pressed={showTraffic} onClick={()=>setShowTraffic(!showTraffic)}>MTC speeds</button>}
-        </aside>
-        <div className="map-north" aria-hidden="true">↑ N</div>
+        <canvas ref={canvas} data-over={Boolean(hover)} aria-label={mode === "travel" ? "Chennai map. Click anywhere to go there." : "Chennai map. Click anywhere to set a route."}
+          onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); gesture.current = { x: event.clientX, y: event.clientY, view, drag: false }; }}
+          onPointerMove={event => {
+            const box = event.currentTarget.getBoundingClientRect(), g = gesture.current;
+            if (!g) { const px = event.clientX - box.left, py = event.clientY - box.top, place = spotAt(px, py); setHover(place && { x: px, y: py, text: place[0] }); return; }
+            const dx = event.clientX - g.x, dy = event.clientY - g.y;
+            if (Math.hypot(dx, dy) > 5) g.drag = true;
+            if (g.drag) { setHover(undefined); setView({ x: g.view.x - dx / g.view.scale, z: g.view.z - dy / g.view.scale, scale: g.view.scale }); }
+          }}
+          onPointerLeave={() => setHover(undefined)} onPointerCancel={() => { gesture.current = undefined; }}
+          onPointerUp={event => {
+            const g = gesture.current; gesture.current = undefined;
+            if (!g || g.drag) return;
+            const box = event.currentTarget.getBoundingClientRect(), px = event.clientX - box.left, py = event.clientY - box.top, place = spotAt(px, py);
+            if (place) { choose(toPick(place)); return; }
+            const point = world(px, py), here = atlas?.locate(...point);
+            choose({ name: here?.street || here?.area || "Chennai", tamil: "", point });
+          }} />
+        {hover && <span className="map-tip" style={{ left: hover.x, top: hover.y }}>{hover.text}</span>}
+        <div className="map-controls">
+          <button className="quiet-button" aria-label="Zoom in" onClick={() => zoom(1.6)}>+</button>
+          <button className="quiet-button" aria-label="Zoom out" onClick={() => zoom(1 / 1.6)}>−</button>
+          <button className="quiet-button" onClick={() => setView({ x: position.x, z: position.z, scale: 0.4 })}>My location</button>
+          <button className="quiet-button" onClick={() => setView({ x: (left + right) / 2, z: (top + bottom) / 2, scale: least })}>Entire city</button>
+        </div>
+        {busy && <div className="map-busy" role="status">Travelling…</div>}
       </div>
-      <footer>
-        <label>Destination <select value="" onChange={event=>{
-          const zone=city.spawns.find(entry=>entry.id===event.target.value);
-          if(zone) select([zone.x,zone.z]);
-        }}>
-          <option value="">Choose a neighborhood</option>
-          {city.spawns.map(zone=><option key={zone.id} value={zone.id}>{zone.name}</option>)}
-        </select></label>
-        <span className="map-route-summary" role="status">{status || (route ? `Route · ${(route.metres/1000).toFixed(1)} km` : "")}</span>
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-      </footer>
     </section>
   </div>;
 }

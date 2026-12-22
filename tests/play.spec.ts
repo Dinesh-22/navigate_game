@@ -47,8 +47,8 @@ test("drives both vehicles, steers, pauses and restarts on WebGL 2", async ({ pa
   expect(await page.evaluate(() => window.madrasDriveDiagnostics?.().distance)).toBe(0);
   await page.getByRole("button", { name: "Pause" }).click();
   await page.getByRole("button", { name: "Choose vehicle" }).click();
-  await page.getByText("Motorcycle", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: /Motorcycle/ })).toBeChecked();
+  await page.getByText("Superbike", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: /Superbike/ })).toBeChecked();
   await page.getByRole("button", { name: "Start driving" }).click();
   await driveForward(page);
   expect(await page.evaluate(() => window.madrasDriveDiagnostics?.().kind)).toBe("motorcycle");

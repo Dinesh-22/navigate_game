@@ -158,8 +158,11 @@ export function makeVehicle(kind: VehicleKind) {
 
   return {
     group,
-    animate(lean: number, wheelAngle: number) {
-      shell.rotation.z = lean * (kind === "motorcycle" ? 0.34 : 0.045);
+    animate(lean: number, wheelAngle: number, steer = 0, pitch = 0, bounce = 0) {
+      shell.rotation.z = lean * (kind === "motorcycle" ? 0.34 : -0.045);
+      shell.rotation.x = pitch;
+      shell.rotation.y = steer * 0.04;
+      shell.position.y = bounce;
       for (const wheel of wheels) wheel.rotation.x = wheelAngle;
     },
   };

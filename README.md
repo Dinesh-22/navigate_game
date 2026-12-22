@@ -1,8 +1,10 @@
 # Madras Drive
 
-Madras Drive is a browser-based driving game on real Chennai streets. Drive a car or motorcycle, start in six neighborhoods, and set a destination on the Chennai map. See the [project checkpoint](docs/PROJECT_STATE.md) for current coverage and checks.
+Madras Drive is a browser-based driving game on real Chennai streets. Choose from ten machines, from an electric GT to an auto, then open the city map and pick any of about 15,000 places to go straight there. 40 landmarks have their own models, including Chennai Central, Egmore, Kapaleeshwarar Temple, the High Court and Chepauk stadium.
 
-The [Chennai source catalog](docs/CHENNAI_DATA.md) lists the citywide map, satellite, photos and model files collected for the real-world engine.
+- [Project checkpoint](docs/PROJECT_STATE.md): current coverage and checks
+- [Deploying to Vercel](docs/DEPLOYMENT.md): setup, releases and rollback
+- [Asset licences and credits](docs/ASSET_LICENSES.md) and the [Chennai source catalog](docs/CHENNAI_DATA.md)
 
 ## Run locally
 
@@ -13,9 +15,18 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `/play` on the local server. Use WASD or the arrow keys to drive, Space to brake, R to restart, and Escape to pause. Add `?renderer=webgl` to force WebGL 2.
+Open `/play` on the local server. Add `?renderer=webgl` to force WebGL 2.
 
-Press M for the city map. Click a destination or select a neighborhood to see a route and turn cues on the minimap. On the garage screen, choose a starting neighborhood and daylight or evening lighting.
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| WASD or arrows | Drive | C / V | Next or previous camera |
+| Space | Brake | B | Look back |
+| Shift | Boost | L / H | Lights, horn |
+| 0–9 | Change vehicle | T | Time of day |
+| M | City map | G | Auto drive |
+| P | Photo mode | R / Esc | Restart, pause |
+
+On the map, "Go there now" takes you to the place you pick. Switch to "Set a route" to drive there with turn cues instead. Gamepads and touch controls also work.
 
 ## City data and live traffic
 
@@ -23,6 +34,11 @@ Generate the lightweight browser files from the local source library after insta
 
 ```sh
 python3 tools/world/generate-drive-world.py
+python3 tools/world/marina.py
+python3 tools/world/places.py                                    # searchable places and street names
+node tools/world/vehicles.mjs                                    # CC0 garage models
+(cd tools/world/assets && npm install && node build.mjs)         # auto, bus, motorcycle and people
+node --experimental-strip-types tools/world/visits.mjs           # arrival spots, after changing landmarks
 ```
 
 The output goes to `public/world/generated/`. A checkout without the generated library opens the coastal driving fixture. Use `?fixture=1` to open it explicitly.

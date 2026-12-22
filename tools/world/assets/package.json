@@ -1,0 +1,13 @@
+{
+  "name": "madras-drive-assets",
+  "private": true,
+  "type": "module",
+  "description": "Offline model preparation. Not part of the game bundle.",
+  "dependencies": {
+    "@gltf-transform/core": "^4.0.0",
+    "@gltf-transform/extensions": "^4.0.0",
+    "@gltf-transform/functions": "^4.0.0",
+    "meshoptimizer": "*",
+    "sharp": "*"
+  }
+}

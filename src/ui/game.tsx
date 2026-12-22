@@ -1,17 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { GARAGE } from "../game/garage";
+import type { Action } from "../game/input";
 import { type Backend, createEngine, type GameEngine, type Telemetry } from "../game/engine";
-import type { VehicleKind } from "../game/driving";
+import type { Quality } from "../game/quality";
+import type { TimeOfDay } from "../game/coastal-light";
 import type { Observation } from "../game/live-traffic";
-import { CityMap, MiniMap } from "./city-map";
+import { CityMap, type Pick } from "./city-map";
+import { MiniMap } from "./mini-map";
+import { TouchControls } from "./touch-controls";
+import { type Atlas, loadAtlas } from "../world/atlas";
+import { approach } from "../world/landmarks";
 import type { City, Point, Spawn } from "../world/chennai";
-import type { Route } from "../world/navigation";
+import { routeCue, type Route } from "../world/navigation";
 
-const vehicles = [
-  { kind: "car", title: "Car", detail: "Stable handling" },
-  { kind: "motorcycle", title: "Motorcycle", detail: "Quick steering" },
-] as const;
+const PAINTS = [["Graphite", 0x14181b], ["Pearl", 0xe4e2da], ["Marina blue", 0x0b4a7a], ["Chilli red", 0x8e0f12], ["Marigold", 0xd98a06], ["Banana leaf", 0x1d5a34]] as const;
+const CONTROLS: [string[], string][] = [
+  [["W", "A", "S", "D"], "Drive"], [["Space"], "Brake"], [["Shift"], "Boost"], [["C"], "Camera"], [["B"], "Look back"], [["H"], "Horn"], [["L"], "Lights"],
+  [["T"], "Time"], [["G"], "Auto drive"], [["0–9"], "Vehicle"], [["M"], "Map"], [["P"], "Photo"], [["N"], "Sound"], [["R"], "Restart"], [["Esc"], "Pause"],
+];
+const presets: Quality[] = ["low", "standard", "high", "film"];
 
 type Screen = "loading" | "garage" | "driving" | "paused" | "error";
 
@@ -19,13 +28,10 @@ function Key({ children }: { children: string }) {
   return <kbd>{children}</kbd>;
 }
 
-function ControlRow() {
+function ControlRow({ all }: { all: boolean }) {
   return (
-    <div className="controls" aria-label="Keyboard controls. W A S D or arrow keys to drive, Space to brake, R to restart, Escape to pause.">
-      <span><Key>W</Key><Key>A</Key><Key>S</Key><Key>D</Key> Drive</span>
-      <span><Key>Space</Key> Brake</span>
-      <span><Key>R</Key> Restart</span>
-      <span><Key>Esc</Key> Pause</span>
+    <div className="controls" aria-label="Keyboard controls">
+      {CONTROLS.filter((_, i) => all || [0, 1, 2, 3, 10, 14].includes(i)).map(([keys, label]) => <span key={label}>{keys.map(key => <Key key={key}>{key}</Key>)} {label}</span>)}
     </div>
   );
 }
@@ -34,12 +40,17 @@ function direction(heading: number) {
   return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(heading / 45) % 8];
 }
 
+const CREDITS = [
+  ["Autorickshaw", "IanWhittaker", "51e82b5a013e4eb182a5ba69cef13b5a"], ["Public Transit Bus", "magi", "a98feaf5731b48feb0434896a94fdc4e"], ["Pulsar 135 LS", "EmanuelRestrepoVelez", "36d04d99171e4d59b540c25d8650dbd5"],
+  ["Casual Male", "manoeldarochadeoliveira", "caac59c9b30c4c428a3116d3f7ec8748"], ["Sari figure", "abhiaimer", "895a6682c82245058f408da36a80cb75"],
+] as const;
+
 export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<GameEngine | null>(null);
   const resumeButton = useRef<HTMLButtonElement>(null);
   const [screen, setScreen] = useState<Screen>("loading");
-  const [vehicle, setVehicle] = useState<VehicleKind>("car");
+  const [vehicle, setVehicle] = useState(GARAGE[0].id);
   const [backend, setBackend] = useState<Backend>();
   const [telemetry, setTelemetry] = useState<Telemetry>();
   const [error, setError] = useState("The 3D renderer could not start.");
@@ -47,17 +58,25 @@ export default function Game() {
   const [city, setCity] = useState<City>();
   const [zone, setZone] = useState<Spawn>();
   const [loadingText, setLoadingText] = useState("Loading Chennai map");
+  const [quality, setQuality] = useState<Quality>("high");
   const [moving, setMoving] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const [evening, setEvening] = useState(false);
+  const [time, setTime] = useState<TimeOfDay>("morning");
   const [destination, setDestination] = useState<Point>();
+  /** Pin that stays on the maps after an instant trip. */
+  const [visited, setVisited] = useState<Point>();
   const [route, setRoute] = useState<Route>();
   const [routeStatus, setRouteStatus] = useState("");
   const navigator = useRef<Worker | null>(null);
   const routeRequest = useRef(0);
   const routeOrigin = useRef<Point | undefined>(undefined);
   const mapButton = useRef<HTMLButtonElement>(null);
-  const localRoads = useCallback(() => engine.current?.mapRoads() ?? [], []);
+  const [live, setLive] = useState<GameEngine>();
+  const [atlas, setAtlas] = useState<Atlas>();
+  const [place, setPlace] = useState({ street: "", cross: "", area: "" });
+  const [notice, setNotice] = useState<{ id: number; text: string }>();
+  const [photo, setPhoto] = useState(false);
+  const [paint, setPaint] = useState(-1);
   const [attempt, setAttempt] = useState({ id: 0, fallback: false });
 
   const askRoute = useCallback((point: Point, from: Point) => {
@@ -76,15 +95,26 @@ export default function Game() {
     navigator.current.postMessage({id: ++routeRequest.current, from, to: point});
   }, []);
 
+  const say = useCallback((text: string) => setNotice(current => ({ id: (current?.id ?? 0) + 1, text })), []);
+  const located = useRef<Point>([1e9, 1e9]);
+  const clearRoute = useCallback(() => {
+    setRoute(undefined);
+    setDestination(undefined);
+    setRouteStatus("");
+    routeOrigin.current = undefined;
+    routeRequest.current++;
+  }, []);
   const updateTelemetry = useEffectEvent((value: Telemetry) => {
     setTelemetry(value);
+    if (atlas && Math.hypot(value.x - located.current[0], value.z - located.current[1]) > 4) {
+      located.current = [value.x, value.z];
+      const next = atlas.locate(value.x, value.z);
+      if (next.street !== place.street || next.cross !== place.cross || next.area !== place.area) setPlace(next);
+    }
     if (!destination || screen !== "driving" || mapOpen || !routeOrigin.current) return;
     if (Math.hypot(value.x-destination[0],value.z-destination[1])<19) {
-      setRoute(undefined);
-      setDestination(undefined);
-      routeOrigin.current = undefined;
-      routeRequest.current++;
-      setRouteStatus("Destination reached");
+      clearRoute();
+      say("Destination reached");
     } else if (Math.hypot(value.x-routeOrigin.current[0],value.z-routeOrigin.current[1])>135) {
       askRoute(destination,[value.x,value.z]);
     }
@@ -98,7 +128,8 @@ export default function Game() {
     const forceWebGL = attempt.fallback || (attempt.id === 0 && query.get("renderer") === "webgl");
     let current: GameEngine | undefined;
 
-    void createEngine(host.current, { forceWebGL, signal: abort.signal, fixture: query.get("fixture")==="1" }, {
+    void createEngine(host.current, { forceWebGL, signal: abort.signal, fixture: query.get("fixture")==="1",
+      quality: presets.find(preset => preset === query.get("quality")), adaptive: !diagnosticMode }, {
       map() {
         if (!engine.current?.city) return;
         engine.current.pause();
@@ -106,6 +137,10 @@ export default function Game() {
         setMapOpen(true);
       },
       loading: setLoadingText,
+      notice: say,
+      vehicle: setVehicle,
+      time: setTime,
+      photo: () => setPhoto(value => !value),
       telemetry: value => updateTelemetry(value),
       pause() {
         engine.current?.pause();
@@ -122,8 +157,17 @@ export default function Game() {
       }
       current = created;
       engine.current = created;
-      if (diagnosticMode) window.madrasDriveDiagnostics = created.inspect;
+      setLive(created);
+      if (created.city) loadAtlas().then(value => { if (!abort.signal.aborted) setAtlas(value); }, () => {});
+      if (diagnosticMode) {
+        window.madrasDriveDiagnostics = created.inspect;
+        window.madrasDriveView = created.view;
+        window.madrasDrivePilot = created.setPilot;
+        window.madrasDrive = created;
+      }
       setBackend(created.backend);
+      setQuality(created.inspect().quality);
+      setTime("morning");
       setCity(created.city ?? undefined);
       setZone(created.city?.spawns[0]);
       setScreen("garage");
@@ -144,7 +188,14 @@ export default function Game() {
       navigator.current?.terminate();
       navigator.current = null;
     };
-  }, [attempt]);
+  }, [attempt, say]);
+
+  useEffect(() => { engine.current?.setRoute(route?.points); }, [route, live]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 1900);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     if (screen === "paused") resumeButton.current?.focus();
@@ -170,6 +221,7 @@ export default function Game() {
     try {
       await engine.current?.chooseSpawn(id);
       setZone(selected);
+      setVisited(undefined);
       if(destination) askRoute(destination,[selected.x,selected.z]);
     } catch {
       setError("This neighborhood could not be loaded. Restart the renderer to try again.");
@@ -179,7 +231,33 @@ export default function Game() {
     }
   }
 
+  async function goTo({ name, tamil, point }: Pick) {
+    setMoving(true);
+    try {
+      const arrived = await engine.current?.travel(point[0], point[1], name, tamil);
+      if (!arrived) { setRouteStatus("No drivable street near there. Pick a spot on land."); return; }
+      clearRoute();
+      setVisited(point);
+      setZone({ id: "place", name, tamil, street: "", x: point[0], z: point[1], heading: 0 });
+      setMapOpen(false);
+      drive();
+      say(name);
+    } catch {
+      setRouteStatus("That place could not be loaded. Check the connection and try again.");
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  function pickVehicle(id: string) {
+    setVehicle(id);
+    setPaint(-1);
+    setMoving(true);
+    engine.current?.select(id).catch(() => say("That vehicle could not be loaded")).finally(() => setMoving(false));
+  }
+
   function drive() {
+    setPhoto(false);
     engine.current?.start();
     setScreen("driving");
   }
@@ -200,7 +278,8 @@ export default function Game() {
   }
 
   function retry(fallback: boolean) {
-    setVehicle("car");
+    setVehicle(GARAGE[0].id);
+    setLive(undefined);
     setBackend(undefined);
     setMapOpen(false);
     setDestination(undefined);
@@ -211,10 +290,12 @@ export default function Game() {
   }
 
   const isDriving = screen === "driving";
+  const cue = route && telemetry && routeCue(route.points, [telemetry.x, telemetry.z]);
+  const press = (action: Action) => { engine.current?.act(action); engine.current?.focus(); };
   const garageVisible = screen === "garage" || screen === "loading";
 
   return (
-    <main className="game" data-state={screen} data-moving={moving} data-city-loading={screen === "loading" && loadingText.startsWith("Preparing Chennai")}>
+    <main className="game" data-state={screen} data-photo={photo && isDriving} data-moving={moving} data-city-loading={screen === "loading" && loadingText.startsWith("Preparing Chennai")}>
       <div ref={host} className="scene" onPointerDown={() => { if (isDriving) engine.current?.focus(); }} />
       <div className="scene-scrim" aria-hidden="true" />
 
@@ -232,28 +313,41 @@ export default function Game() {
         <section className="garage" aria-labelledby="game-title">
           <p lang="ta" className="tamil-title">{zone?.tamil ?? "சென்னைக் கடற்கரை"}</p>
           <h1 id="game-title">MADRAS<br /><em>DRIVE<span>.</span></em></h1>
-          <p className="intro">{city ? "Drive real Chennai streets, from the Marina coast to Anna Nagar and beyond." : "Explore the Marina coastal driving fixture."}</p>
+          <p className="intro">{city ? "Ten machines and the real streets of Chennai. Open the city map to jump to any place." : "Explore the Marina coastal driving fixture."}</p>
           {city && <div className="garage-options">
             <label>Start in <select aria-label="Starting neighborhood" value={zone?.id} disabled={moving}
               onChange={event=>void chooseZone(event.target.value)}>
+              {zone?.id === "place" && <option value="place" disabled>{zone.name}</option>}
               {city.spawns.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
             </select></label>
-            <button className="quiet-button" aria-pressed={evening} onClick={()=>{
-              engine.current?.setEvening(!evening);setEvening(!evening);
-            }}>{evening?"Evening":"Daylight"}</button>
+            <label>Time <select aria-label="Time of day" value={time} disabled={moving || screen === "loading"} onChange={event=>{
+              const next=event.target.value as TimeOfDay;
+              engine.current?.setTime(next);setTime(next);
+            }}>
+              <option value="morning">Early morning</option><option value="midday">Midday</option>
+              <option value="golden">Golden hour</option><option value="night">Night</option>
+            </select></label>
+            <label>Graphics <select aria-label="Graphics quality" value={quality} disabled={moving || screen === "loading"} onChange={event=>{
+              const next=event.target.value as Quality;
+              engine.current?.setQuality(next);setQuality(next);
+            }}>
+              <option value="low">Low</option><option value="standard">Standard</option><option value="high">High</option><option value="film">Film</option>
+            </select></label>
           </div>}
           <fieldset disabled={screen === "loading" || moving} className="vehicle-picker">
             <legend>Choose your vehicle</legend>
             <div className="vehicle-options">
-              {vehicles.map(({ kind, title, detail }) => (
-                <label key={kind} className="vehicle-option">
-                  <input type="radio" name="vehicle" value={kind} checked={kind === vehicle}
-                    onChange={() => { setVehicle(kind); engine.current?.select(kind); }} />
-                  <span className="vehicle-selector" aria-hidden="true" />
-                  <span><strong>{title}</strong><small>{detail}</small></span>
+              {GARAGE.map((item) => (
+                <label key={item.id} className="vehicle-option">
+                  <input type="radio" name="vehicle" value={item.id} checked={item.id === vehicle} onChange={() => pickVehicle(item.id)} />
+                  <span><strong>{item.name}</strong><small>{item.detail}</small></span>
                 </label>
               ))}
             </div>
+            {city && GARAGE.find(item => item.id === vehicle)?.kind === "car" && <div className="paint-picker" role="group" aria-label="Paint colour">
+              {PAINTS.map(([name, color], i) => <button type="button" key={name} aria-label={name} title={name} aria-pressed={paint === i} style={{ background: `#${color.toString(16).padStart(6, "0")}` }}
+                onClick={() => { setPaint(i); engine.current?.setPaint(color); }} />)}
+            </div>}
           </fieldset>
           <button className="primary-button" onClick={drive} disabled={screen === "loading" || moving}>
             {screen === "loading" ? loadingText : moving ? "Loading neighborhood…" : "Start driving"}
@@ -265,14 +359,17 @@ export default function Game() {
 
       {isDriving && (
         <section className="drive-hud" aria-label="Driving information">
-          {city && telemetry && <div className="drive-map">
-            <MiniMap city={city} position={telemetry} route={route} target={destination} roads={localRoads} open={openMap}/>
+          {city && live && telemetry && <div className="drive-map">
+            {cue && <div className="route-cue"><b aria-hidden="true">{cue.symbol}</b><span>{cue.text}</span><em>{cue.metres >= 1000 ? `${(cue.metres / 1000).toFixed(1)} km` : `${Math.round(cue.metres / 10) * 10} m`}</em></div>}
             {routeStatus && <span className="route-status" role="status">{routeStatus}</span>}
-            <div className="traffic-label">
-              {telemetry.traffic === "live" ? <a href="https://api.reclaim.city/docs/" target="_blank" rel="noreferrer">MTC speed observations via reclaim.city</a> :
-              telemetry.traffic === "unavailable" ? "Traffic simulated · feed unavailable" : "Traffic simulated"}
+            <div className="drive-place">
+              <MiniMap city={city} engine={live} atlas={atlas} route={route} target={destination ?? visited} open={openMap} />
+              {place.street || place.area ? <div className="street-name"><strong>{place.street || place.area}</strong>
+                <span>{[place.cross && place.street && `at ${place.cross}`, place.street && place.area].filter(Boolean).join(", ")}</span></div> : null}
             </div>
+            {telemetry.traffic === "live" && <div className="traffic-label"><a href="https://api.reclaim.city/docs/" target="_blank" rel="noreferrer">MTC speed observations via reclaim.city</a></div>}
           </div>}
+          {live && <TouchControls engine={live} press={press} />}
           <div className="heading">
             <span className="heading-tick" />
             <strong>{direction(telemetry?.heading ?? 0)}</strong>
@@ -285,11 +382,11 @@ export default function Game() {
         </section>
       )}
 
+      {notice && isDriving && <div key={notice.id} className="notice" role="status">{notice.text}</div>}
+
       {mapOpen && city && telemetry && (
-        <CityMap city={city} coverage={coverage} status={routeStatus} position={telemetry} target={destination} route={route} close={closeMap} select={point=>{
-          setDestination(point);
-          askRoute(point,[telemetry.x,telemetry.z]);
-        }}/>
+        <CityMap city={city} atlas={atlas} coverage={coverage} status={routeStatus} position={telemetry} target={destination ?? visited} route={route} busy={moving} close={closeMap}
+          travel={pick => void goTo(pick)} navigate={({ point }) => { const stop = approach(...point); setDestination(stop); askRoute(stop, [telemetry.x, telemetry.z]); }} />
       )}
 
       {screen === "paused" && !mapOpen && (
@@ -313,6 +410,9 @@ export default function Game() {
             <button ref={resumeButton} className="primary-button" onClick={resume}>Resume <span aria-hidden="true">↗</span></button>
             <button className="secondary-button" onClick={drive}>Restart drive</button>
             <button className="secondary-button" onClick={garage}>Choose vehicle</button>
+            <details className="credits"><summary>Model credits</summary>
+              <p>Street models under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for this game: {CREDITS.map(([name, author, id], i) => <span key={id}>{i > 0 && ", "}<a href={`https://sketchfab.com/3d-models/${id}`} target="_blank" rel="noreferrer">{name}</a> by {author}</span>)}. Other vehicles by tevy.dev, CC0.</p>
+            </details>
           </section>
         </div>
       )}
@@ -328,10 +428,11 @@ export default function Game() {
         </div>
       )}
 
-      {(garageVisible || isDriving) && (
+      {(garageVisible || isDriving) && !(photo && isDriving) && (
         <footer className="bottom-bar">
-          <ControlRow />
-          {city ? <a className="fixture-note" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a> : garageVisible && <span className="fixture-note">MARINA DRIVING PROTOTYPE</span>}
+          <ControlRow all={isDriving && Boolean(city)} />
+          {city ? <span className="fixture-note"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+            {" · Microsoft footprints · modified Copernicus Sentinel data · "}<a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noreferrer">© ESA WorldCover 2021</a></span> : garageVisible && <span className="fixture-note">MARINA DRIVING PROTOTYPE</span>}
         </footer>
       )}
     </main>

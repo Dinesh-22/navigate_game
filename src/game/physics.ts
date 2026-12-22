@@ -1,5 +1,5 @@
 import Rapier from "@dimforge/rapier3d-compat";
-import { type Driver, VEHICLES, type VehicleKind } from "./driving";
+import type { Driver } from "./driving";
 import { type Footprint, SPAWN } from "./fixture";
 
 let physicsReady: Promise<void> | undefined;
@@ -38,9 +38,9 @@ export function createPhysics(obstacles: Footprint[]) {
       const wall = world.createCollider(Rapier.ColliderDesc.trimesh(vertices, indices));
       return () => world.removeCollider(wall, false);
     },
-    reset(kind: VehicleKind, spawn = SPAWN) {
+    reset(radius: number, spawn = SPAWN) {
       if (collider) world.removeCollider(collider, false);
-      collider = world.createCollider(Rapier.ColliderDesc.ball(VEHICLES[kind].radius), body);
+      collider = world.createCollider(Rapier.ColliderDesc.ball(radius), body);
       location.x = spawn.x;
       location.z = spawn.z;
       location.y = 1;
