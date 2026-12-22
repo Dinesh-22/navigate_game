@@ -213,6 +213,8 @@ export async function createCityStream(scene: Scene, city: City,
       }
       return visibleRoads;
     },
+    /** Active tile data for the minimap. */
+    tiles() { return Array.from(active.values(), entry=>entry.tile); },
     get revision() { return rev; },
     get count() { return active.size; },
     dispose,

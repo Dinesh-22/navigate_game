@@ -35,6 +35,8 @@ class Queue {
   }
 }
 
+/** Parks and campuses can sit well away from the nearest through road. */
+const REACH = 1500;
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 export function createNavigator([points, edges]: GraphData) {
@@ -44,17 +46,24 @@ export function createNavigator([points, edges]: GraphData) {
     adjacency[a].push([b, cost]);
     if (!oneWay) adjacency[b].push([a, cost]);
   }
+  // Short stubs and gated lanes are cut off from the city, so only the largest network counts as reachable.
+  const parent = Int32Array.from(points, (_, i) => i), size = new Int32Array(points.length);
+  const find = (id: number) => { while (parent[id] !== id) id = parent[id] = parent[parent[id]]; return id; };
+  for (const [a, b] of edges) parent[find(a)] = find(b);
+  for (let id = 0; id < points.length; id++) size[find(id)]++;
+  const main = size.indexOf(size.reduce((most, n) => Math.max(most, n), 0));
   function nearby(position: Point, connected: boolean) {
     const closest: { id: number; gap: number }[] = [];
     for (let id = 0; id < points.length; id++) {
-      if (connected && !adjacency[id].length) continue;
+      if (find(id) !== main || (connected && !adjacency[id].length)) continue;
       const gap = distance(position, points[id]);
-      if (gap > 280 || (closest.length === 5 && gap >= closest[4].gap)) continue;
+      if (gap > REACH || (closest.length === 5 && gap >= closest[4].gap)) continue;
       closest.push({ id, gap });
       closest.sort((a, b) => a.gap - b.gap);
       if (closest.length > 5) closest.pop();
     }
-    return closest;
+    // Far-off alternatives would turn the last stretch into a cross-country shortcut.
+    return closest.filter(({ gap }) => gap <= Math.max(280, closest[0].gap + 60));
   }
   return (from: Point, target: Point): Route | null => {
     const starts = nearby(from, true);

@@ -1,5 +1,7 @@
 import { ShapeUtils, Vector2 } from "three";
 import type { Point, Road, Tile } from "./chennai";
+import { buildLandmark } from "./landmark-mesh";
+import { LANDMARKS, replaced } from "./landmarks";
 
 // Pure tile geometry. Runs in a worker, so nothing here may touch the DOM or GPU.
 export type Surface = {
@@ -25,7 +27,8 @@ type Rgb = readonly [number, number, number];
 
 export const KERB = 0.13;
 export const PAVEMENT = 1.7;
-export const SIGN_COLUMNS = 4, SIGN_ROWS = 8;
+const SHOP_ROWS = 8;
+export const SHOP_SIGNS = 32, SIGN_COLUMNS = 4, SIGN_ROWS = SHOP_ROWS + Math.ceil(LANDMARKS.length / SIGN_COLUMNS);
 export const ARCH = { house: 0, shop: 1, glass: 2, heritage: 3 } as const;
 
 const rgb = (hex: number): Rgb => [hex >> 16 & 255, hex >> 8 & 255, hex & 255];
@@ -138,13 +141,15 @@ export function buildTileMesh(tile: Tile, origin?: Point): TileMesh {
   const lamps: number[] = [], poles: number[] = [], trees: number[] = [], spots: number[] = [];
   const colliders: number[] = [], colliderIndex: number[] = [];
   const streets = roadIndex(roads);
+  // Trees and generic buildings give way to modelled landmarks, including ones centred in a neighbouring tile.
+  const close = origin ? LANDMARKS.filter(l => Math.hypot(Math.max(origin[0] - l.x, 0, l.x - origin[0] - 512), Math.max(origin[1] - l.z, 0, l.z - origin[1] - 512)) < 480 && l.kind !== "bridge") : [];
   const up: Vec = [0, 1, 0];
   const bounds = buildings.map(([, , o]) => {
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     for (const [x, z] of o) { a = Math.min(a, x); b = Math.min(b, z); c = Math.max(c, x); d = Math.max(d, z); }
     return [a, b, c, d];
   });
-  const occupied = (x: number, z: number, pad: number) => buildings.some(([, , outline], i) => {
+  const occupied = (x: number, z: number, pad: number) => (close.length > 0 && replaced(x, z, close, pad)) || buildings.some(([, , outline], i) => {
     const b = bounds[i];
     return x > b[0] - pad && z > b[1] - pad && x < b[2] + pad && z < b[3] + pad &&
       (inside(outline, x, z) || inside(outline, x + pad, z) || inside(outline, x - pad, z) || inside(outline, x, z + pad) || inside(outline, x, z - pad));
@@ -194,6 +199,8 @@ export function buildTileMesh(tile: Tile, origin?: Point): TileMesh {
     const [x, z, nx, nz, width, type, oneWay, bridge, ay = 0, by = 0] = item;
     const dx = nx - x, dz = nz - z, length = Math.hypot(dx, dz);
     if (length < 0.05) continue;
+    // Campus lanes that OpenStreetMap draws through a modelled landmark would poke out of its walls.
+    if (type > 5 && close.length && replaced((x + nx) / 2, (z + nz) / 2, close, -1)) continue;
     const a: Point = [x, z], b: Point = [nx, nz], tx = dx / length, tz = dz / length, half = width / 2;
     const minor = type > 5;
     strip(road, a, b, half, ay - (minor ? 0.012 : 0), by - (minor ? 0.012 : 0), WHITE, 0, half);
@@ -332,6 +339,11 @@ export function buildTileMesh(tile: Tile, origin?: Point): TileMesh {
 
   for (const [height, palette, source, id, usage = "yes"] of buildings) {
     if (source.length < 3 || usage === "lighthouse") continue;
+    if (close.length) {
+      let mx = 0, mz = 0;
+      for (const [x, z] of source) { mx += x / source.length; mz += z / source.length; }
+      if (replaced(mx, mz, close, 3)) continue;
+    }
     let area = 0;
     for (let i = 0; i < source.length; i++) {
       const [ax, az] = source[i], [bx, bz] = source[(i + 1) % source.length];
@@ -408,7 +420,7 @@ export function buildTileMesh(tile: Tile, origin?: Point): TileMesh {
         box([0, length], [storey - 0.12, storey - 0.02], [0, 1.15], accent);
         for (let j = 0; j < bays; j++) {
           if (hash(seed * 1e6 + j, i * 13) < 0.16) continue;
-          const cell = Math.floor(hash(seed * 1e6 + j * 7, i + 5) * SIGN_COLUMNS * SIGN_ROWS);
+          const cell = Math.floor(hash(seed * 1e6 + j * 7, i + 5) * SHOP_SIGNS);
           const u = cell % SIGN_COLUMNS / SIGN_COLUMNS, v = Math.floor(cell / SIGN_COLUMNS) / SIGN_ROWS;
           const s = j * width + 0.1, e = (j + 1) * width - 0.1, y0 = storey - 0.98, y1 = storey - 0.16;
           const p = (d: number, y: number): Vec => [x + tx * d + ox * 0.16, y, z + tz * d + oz * 0.16];
@@ -445,6 +457,11 @@ export function buildTileMesh(tile: Tile, origin?: Point): TileMesh {
     }
   }
 
+  if (origin) LANDMARKS.forEach((l, i) => {
+    if (Math.floor(l.x / 512) * 512 !== origin[0] || Math.floor(l.z / 512) * 512 !== origin[1]) return;
+    const slot = SHOP_SIGNS + i, u = slot % SIGN_COLUMNS / SIGN_COLUMNS, v = Math.floor(slot / SIGN_COLUMNS) / SIGN_ROWS;
+    buildLandmark(l, { paint, walls, signs, wall, cell: [u, v, u + 1 / SIGN_COLUMNS, v + 1 / SIGN_ROWS] });
+  });
   for (const [height, ring] of towers ?? []) lighthouse(paint, height, ring, wall);
   return {
     road: road.finish(), paint: paint.finish(), walls: walls.finish(), trim: trim.finish(), signs: signs.finish(),

@@ -44,7 +44,7 @@ describe("fixture collision", () => {
     const fixture = buildFixture();
     const physics = createPhysics([...fixture.buildings, ...fixture.walls]);
     try {
-      physics.reset(kind);
+      physics.reset(VEHICLES[kind].radius);
       const driver = createDriver();
       let hits = 0;
       for (let step = 0; step < 960; step++) {
@@ -55,7 +55,7 @@ describe("fixture collision", () => {
       expect(driver.z).toBeGreaterThanOrEqual(NORTH + VEHICLES[kind].radius);
       expect(driver.z).toBeLessThan(NORTH + 3);
 
-      physics.reset(kind);
+      physics.reset(VEHICLES[kind].radius);
       Object.assign(driver, createDriver());
       stepControls(driver, straight, VEHICLES[kind], dt);
       physics.step(driver, dt);

@@ -250,6 +250,15 @@ export function propMaterial(roughness = 0.62) {
   return material;
 }
 
+/** Baked traffic: style.y marks bodywork that takes the instanced paint colour. */
+export function trafficMaterial() {
+  const material = new MeshStandardNodeMaterial({ roughness: 0.34, metalness: 0.12 });
+  const style = attribute<"vec4">("style", "vec4"), base = tint();
+  material.colorNode = mix(base, attribute<"vec3">("paint", "vec3"), style.y);
+  material.emissiveNode = base.mul(style.x).mul(atmosphere.night.mul(5));
+  return material;
+}
+
 export function skyDome(noise: Texture) {
   const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
   const d = positionLocal.normalize(), rise = d.y.max(0);

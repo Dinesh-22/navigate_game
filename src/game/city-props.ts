@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, SRGBColorSpace } from "three/webgpu";
-import { Builder, SIGN_COLUMNS, SIGN_ROWS, type Surface, type Vec } from "../world/tile-mesh";
+import { LANDMARKS } from "../world/landmarks";
+import { Builder, SIGN_COLUMNS, SHOP_SIGNS, SIGN_ROWS, type Surface, type Vec } from "../world/tile-mesh";
 import { seededRandom } from "./fixture";
 
 type Rgb = readonly [number, number, number];
@@ -80,7 +81,8 @@ const SIGNS: [string, string, string, string][] = [
 export function signTexture() {
   const width = 512, height = 128, { ink, finish } = canvas(width * SIGN_COLUMNS, height * SIGN_ROWS);
   ink.textAlign = "center";
-  SIGNS.forEach(([tamil, english, back, front], i) => {
+  const names = LANDMARKS.map(l => [l.tamil, l.name.toUpperCase(), l.kind === "station" || l.kind === "terminal" ? "#f2c230" : l.kind === "gopuram" ? "#7c1f1a" : "#17384a", l.kind === "station" || l.kind === "terminal" ? "#17181a" : "#f6e7bd"] as const);
+  [...SIGNS.slice(0, SHOP_SIGNS), ...names].forEach(([tamil, english, back, front], i) => {
     // Atlas v grows upward while canvas rows grow downward.
     const x = i % SIGN_COLUMNS * width, y = (SIGN_ROWS - 1 - Math.floor(i / SIGN_COLUMNS)) * height;
     ink.fillStyle = back; ink.fillRect(x, y, width, height);

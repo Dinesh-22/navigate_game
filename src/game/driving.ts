@@ -6,7 +6,8 @@ export const VEHICLES = {
 };
 
 export type VehicleKind = keyof typeof VEHICLES;
-export type DriverInput = { throttle: number; steer: number; brake: boolean };
+export type Handling = (typeof VEHICLES)[VehicleKind];
+export type DriverInput = { throttle: number; steer: number; brake: boolean; boost?: boolean };
 
 export function createDriver() {
   return { ...SPAWN, speed: 0, heading: 0, elevation: 0, steering: 0, lean: 0, distance: 0, wheelTravel: 0 };
@@ -17,16 +18,20 @@ export type Driver = ReturnType<typeof createDriver>;
 export function stepControls(
   driver: Driver,
   input: DriverInput,
-  vehicle: (typeof VEHICLES)[VehicleKind],
+  vehicle: Handling,
   dt: number,
 ) {
   const reversing = input.throttle < 0 && driver.speed > 0.25;
   if (input.brake || reversing) {
     driver.speed = Math.sign(driver.speed) * Math.max(0, Math.abs(driver.speed) - vehicle.brake * dt);
   } else {
-    driver.speed += input.throttle * vehicle.acceleration * dt;
+    const boost = input.boost && input.throttle > 0;
+    driver.speed += input.throttle * vehicle.acceleration * (boost ? 1.55 : 1) * dt;
     driver.speed -= driver.speed * (input.throttle === 0 ? 0.78 : 0.24) * dt;
-    driver.speed = Math.max(-6, Math.min(vehicle.topSpeed, driver.speed));
+    // Releasing boost bleeds the extra speed off instead of clipping it.
+    const limit = vehicle.topSpeed * (boost ? 1.22 : 1);
+    if (driver.speed > limit) driver.speed = Math.max(limit, driver.speed - 9 * dt);
+    driver.speed = Math.max(-6, driver.speed);
   }
 
   driver.steering += (input.steer - driver.steering) * (1 - Math.exp(-12 * dt));

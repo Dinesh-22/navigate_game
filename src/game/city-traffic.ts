@@ -1,18 +1,22 @@
-import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D } from "three/webgpu";
+import { type BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Quaternion, Vector3, type Object3D } from "three/webgpu";
 import type { Road } from "../world/chennai";
-import { propMaterial, signalGreen } from "./city-materials";
+import { propMaterial, signalGreen, trafficMaterial } from "./city-materials";
 import { surfaceGeometry } from "./city-props";
 import { seededRandom } from "./fixture";
 import { buildEdges, laneOffset, type Edge } from "./street-graph";
 import { VEHICLE_SHAPES } from "./street-models";
 
-type Kind = keyof typeof VEHICLE_SHAPES;
+const SHAPES = { ...VEHICLE_SHAPES, sedan: VEHICLE_SHAPES.car, coach: VEHICLE_SHAPES.bus, bike: VEHICLE_SHAPES.scooter };
+export type TrafficKind = keyof typeof SHAPES;
+type Kind = TrafficKind;
+/** dye: bodywork paint, clothing, or a plain instance colour. */
+export type TrafficPart = { geometry: BufferGeometry; material?: Material; dye?: "paint" | "cloth" | "shell" };
 type Actor = { kind: Kind; slot: number; edge?: Edge; along: number; speed: number; yaw: number; x: number; z: number; lane: number; drift: number; length: number; pace: number; waiting: number };
 
-const LENGTH: Record<Kind, number> = { car: 3.95, auto: 2.7, bus: 10.1, scooter: 1.75, van: 4.1 };
-const MIX: Kind[] = ["scooter", "auto", "car", "scooter", "car", "bus", "scooter", "auto", "car", "van", "scooter", "car"];
+const LENGTH: Record<Kind, number> = { car: 3.95, sedan: 3.95, auto: 2.7, bus: 10.1, coach: 10.1, scooter: 1.75, bike: 1.9, van: 4.1 };
+const MIX: Kind[] = ["bike", "auto", "car", "scooter", "sedan", "bus", "bike", "auto", "car", "bike", "van", "auto", "scooter", "sedan", "bike", "coach"];
 const PAINTS: Record<Kind, number[]> = {
-  car: [0xe9e8e2, 0xb8bcbe, 0x5a6064, 0x8c1f1c, 0x24446b, 0xe4e1d6, 0x33373a], auto: [0xffffff], bus: [0xffffff, 0xe6ffe0],
+  car: [0xe9e8e2, 0xb8bcbe, 0x5a6064, 0x8c1f1c, 0x24446b, 0xe4e1d6, 0x33373a], sedan: [0xf0f0ec, 0x1d2023, 0x9aa0a4, 0x5b1a1e, 0x2c3c52], auto: [0xffffff], bus: [0xffffff, 0xe6ffe0], coach: [0xffffff], bike: [0x202328, 0x7a1b1b, 0x1f3f66],
   scooter: [0x2d3440, 0x8e2323, 0x27557d, 0xd8d8d2, 0x3a3a3a], van: [0xf1efe6, 0xdcc25a, 0x9ab4c0],
 };
 const NEAR = 38, FAR = 210, GONE = 270;
@@ -27,8 +31,8 @@ export function createCityTraffic(parent: Object3D, getSpeed: (road: Road) => nu
   }
   const paint = new Color(), matrix = new Matrix4(), position = new Vector3(), turn = new Quaternion(), one = new Vector3(1, 1, 1), up = new Vector3(0, 1, 0);
   const hidden = new Matrix4().makeScale(0, 0, 0);
-  const meshes = new Map([...sizes].map(([kind, size]) => {
-    const mesh = new InstancedMesh(surfaceGeometry(VEHICLE_SHAPES[kind], ["style"]), material, size);
+  const meshes = new Map<Kind, InstancedMesh<BufferGeometry, Material>>([...sizes].map(([kind, size]) => {
+    const mesh = new InstancedMesh(surfaceGeometry(SHAPES[kind], ["style"]), material, size);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -36,6 +40,31 @@ export function createCityTraffic(parent: Object3D, getSpeed: (road: Road) => nu
     parent.add(mesh);
     return [kind, mesh] as const;
   }));
+  const detailed = trafficMaterial();
+  const coachPaint = [0xb03428, 0x24569a, 0x1c6b52], SHIRTS = [0xd8d4c6, 0x7d9db5, 0xa3563f, 0x55684f, 0xc7b16a, 0x33404f, 0xb9c4c9, 0x7b4f6d], TROUSERS = [0x23282f, 0x3b3a36, 0x32445a, 0x57503f];
+  const SHELLS = [0x1b1d20, 0xe4e1d8, 0x8f1d1a, 0x274d7d, 0x35383c], KHAKI = 0xb08d52;
+  const extra = new Map<Kind, InstancedMesh[]>();
+  /** Swaps a placeholder silhouette for detailed parts that all follow one set of matrices. */
+  function upgrade(kind: Kind, parts: TrafficPart[], length: number) {
+    const old = meshes.get(kind)!, size = sizes.get(kind)!, matrices = old.instanceMatrix;
+    const dyes = (choices: number[], step: number) => { const out = new Float32Array(size * 3); for (let i = 0; i < size; i++) paint.set(choices[(i * step + i) % choices.length]).toArray(out, i * 3); return new InstancedBufferAttribute(out, 3); };
+    const list = parts.map(({ geometry, material: own, dye }) => {
+      if (dye === "paint") geometry.setAttribute("paint", dyes(kind === "coach" ? coachPaint : PAINTS[kind], 0));
+      if (dye === "cloth") { geometry.setAttribute("upper", dyes(kind === "auto" ? [KHAKI] : SHIRTS, 2)); geometry.setAttribute("lower", dyes(kind === "auto" ? [KHAKI, 0x6b6250] : TROUSERS, 0)); }
+      const mesh = new InstancedMesh(geometry, own ?? detailed, size);
+      mesh.instanceMatrix = matrices;
+      if (dye === "shell") mesh.instanceColor = dyes(SHELLS, 1);
+      mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    });
+    old.removeFromParent();
+    old.geometry.dispose();
+    meshes.set(kind, list[0]);
+    extra.set(kind, list.slice(1));
+    for (const actor of actors) if (actor.kind === kind) actor.length = length;
+  }
   let edges: Edge[] = [], local: Edge[] = [], frame = 0;
 
   function target(actor: Actor) {
@@ -57,6 +86,9 @@ export function createCityTraffic(parent: Object3D, getSpeed: (road: Road) => nu
     }
   }
   return {
+    upgrade,
+    /** Removes vehicles around an arrival point so the player never appears inside one. */
+    clear(x: number, z: number) { for (const a of actors) if (a.edge && Math.hypot(a.x - x, a.z - z) < 24) a.edge = undefined; },
     get edges() { return edges; },
     rebuild(roads: Road[], signals: { x: number; z: number; axis: number }[]) {
       edges = buildEdges(roads, signals);
@@ -113,8 +145,9 @@ export function createCityTraffic(parent: Object3D, getSpeed: (road: Road) => nu
     },
     get count() { return actors.reduce((n, a) => n + Number(Boolean(a.edge)), 0); },
     dispose() {
-      for (const mesh of meshes.values()) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); }
+      for (const mesh of [...meshes.values(), ...[...extra.values()].flat()]) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); }
       material.dispose();
+      detailed.dispose();
     },
   };
 }
