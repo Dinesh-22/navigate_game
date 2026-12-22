@@ -1,4 +1,4 @@
-"""Build Madras Drive's static, projected city tiles from the local licensed cache."""
+"""Build Chennai Drive's static, projected city tiles from the local licensed cache."""
 
 import argparse
 from collections import defaultdict

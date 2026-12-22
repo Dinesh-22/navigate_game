@@ -1,6 +1,6 @@
 # Deploying to Vercel
 
-Madras Drive is a static Next.js export. There is no server, database or runtime secret. The one special part is the generated city: `public/world/generated` (about 53 MB) is git-ignored, so the workflow downloads it from a GitHub Release and checks its SHA-256 before building.
+Chennai Drive is a static Next.js export. There is no server, database or runtime secret. The one special part is the generated city: `public/world/generated` (about 53 MB) is git-ignored, so the workflow downloads it from a GitHub Release and checks its SHA-256 before building.
 
 ```
 push / PR → verify (lint, types, tests, build) → fetch world data → vercel build → vercel deploy
@@ -25,7 +25,7 @@ Pull requests from this repository get a preview. Pushes to `main` go to product
 
    ```sh
    node tools/world/bundle.mjs pack
-   gh release create world-v1 data/raw/release/madras-world.tar.gz --title "World data v1" --notes "Generated from OpenStreetMap (ODbL) and the sources in docs/ASSET_LICENSES.md."
+   gh release create world-v1 data/raw/release/chennai-world.tar.gz --title "World data v1" --notes "Generated from OpenStreetMap (ODbL) and the sources in docs/ASSET_LICENSES.md."
    ```
 
 4. **Add the secrets and variables.** `gh secret set` asks for each value, so nothing lands in shell history.

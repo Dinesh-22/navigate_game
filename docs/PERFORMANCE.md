@@ -1,6 +1,6 @@
 # Performance
 
-`MADRAS_GPU=hardware node tests/profile.mjs` drives a lane-following test pilot from Marina spawn for 120 s after an 8 s warm-up, against a static server of `out/`. External requests are blocked and adaptive resolution is off. `MADRAS_QUALITY` and `PROFILE_SECONDS` override the preset and duration.
+`CHENNAI_GPU=hardware node tests/profile.mjs` drives a lane-following test pilot from Marina spawn for 120 s after an 8 s warm-up, against a static server of `out/`. External requests are blocked and adaptive resolution is off. `CHENNAI_QUALITY` and `PROFILE_SECONDS` override the preset and duration.
 
 Machine: RTX 4060 Laptop GPU, Linux, Chrome headless shell 159, WebGPU, production build, 1920 × 1080. Frame rate is capped by 60 Hz vsync, so these numbers show the target being held and not the available headroom.
 

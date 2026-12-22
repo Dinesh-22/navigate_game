@@ -65,8 +65,8 @@ jobs:
           SHA256: ${{ vars.WORLD_DATA_SHA256 }}
         run: |
           test -n "$TAG" && test -n "$SHA256" || { echo "::error::Set WORLD_DATA_TAG and WORLD_DATA_SHA256. See docs/DEPLOYMENT.md."; exit 1; }
-          gh release download "$TAG" --pattern madras-world.tar.gz --dir "$RUNNER_TEMP"
-          node tools/world/bundle.mjs unpack "$RUNNER_TEMP/madras-world.tar.gz" "$SHA256"
+          gh release download "$TAG" --pattern chennai-world.tar.gz --dir "$RUNNER_TEMP"
+          node tools/world/bundle.mjs unpack "$RUNNER_TEMP/chennai-world.tar.gz" "$SHA256"
       - name: Install the Vercel CLI
         run: npm install --global vercel@69.7.0
       - run: vercel pull --yes --environment="$TARGET" --token="$VERCEL_TOKEN"

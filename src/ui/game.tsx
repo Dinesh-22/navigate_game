@@ -160,10 +160,10 @@ export default function Game() {
       setLive(created);
       if (created.city) loadAtlas().then(value => { if (!abort.signal.aborted) setAtlas(value); }, () => {});
       if (diagnosticMode) {
-        window.madrasDriveDiagnostics = created.inspect;
-        window.madrasDriveView = created.view;
-        window.madrasDrivePilot = created.setPilot;
-        window.madrasDrive = created;
+        window.chennaiDriveDiagnostics = created.inspect;
+        window.chennaiDriveView = created.view;
+        window.chennaiDrivePilot = created.setPilot;
+        window.chennaiDrive = created;
       }
       setBackend(created.backend);
       setQuality(created.inspect().quality);
@@ -173,7 +173,7 @@ export default function Game() {
       setScreen("garage");
     }).catch((reason: unknown) => {
       if (abort.signal.aborted) return;
-      if (diagnosticMode) console.warn("Madras Drive startup failed", reason);
+      if (diagnosticMode) console.warn("Chennai Drive startup failed", reason);
       setError(forceWebGL
         ? "WebGL 2 could not start. Check that hardware acceleration is enabled in your browser."
         : "The 3D renderer could not start. Try starting in WebGL 2.");
@@ -184,7 +184,7 @@ export default function Game() {
       abort.abort();
       current?.dispose();
       if (engine.current === current) engine.current = null;
-      if (window.madrasDriveDiagnostics === current?.inspect) delete window.madrasDriveDiagnostics;
+      if (window.chennaiDriveDiagnostics === current?.inspect) delete window.chennaiDriveDiagnostics;
       navigator.current?.terminate();
       navigator.current = null;
     };
@@ -300,7 +300,7 @@ export default function Game() {
       <div className="scene-scrim" aria-hidden="true" />
 
       <header className="topbar">
-        <div className="wordmark"><span aria-hidden="true" className="brand-mark" />MADRAS DRIVE</div>
+        <div className="wordmark"><span aria-hidden="true" className="brand-mark" />CHENNAI DRIVE</div>
         <div className="route-label"><span className="route-dot" />{zone?.name ?? "Marina Coast"}<span className="route-divider" />CHENNAI</div>
         <div className="top-actions">
           {backend && <span className="backend" aria-label={`Renderer ${backend}`}>{backend}</span>}
@@ -312,7 +312,7 @@ export default function Game() {
       {garageVisible && (
         <section className="garage" aria-labelledby="game-title">
           <p lang="ta" className="tamil-title">{zone?.tamil ?? "சென்னைக் கடற்கரை"}</p>
-          <h1 id="game-title">MADRAS<br /><em>DRIVE<span>.</span></em></h1>
+          <h1 id="game-title">CHENNAI<br /><em>DRIVE<span>.</span></em></h1>
           <p className="intro">{city ? "Ten machines and the real streets of Chennai. Open the city map to jump to any place." : "Explore the Marina coastal driving fixture."}</p>
           {city && <div className="garage-options">
             <label>Start in <select aria-label="Starting neighborhood" value={zone?.id} disabled={moving}

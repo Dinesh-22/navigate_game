@@ -1,14 +1,14 @@
 import { chromium } from "@playwright/test";
 
-const baseURL = process.env.MADRAS_URL ?? "http://127.0.0.1:4173";
+const baseURL = process.env.CHENNAI_URL ?? "http://127.0.0.1:4173";
 const backend = process.argv[2] ?? "auto";
 const durationMs = Number(process.env.PROFILE_SECONDS ?? 120) * 1000;
-const hardware = process.env.MADRAS_GPU === "hardware";
+const hardware = process.env.CHENNAI_GPU === "hardware";
 if (!["auto", "webgl"].includes(backend)) throw new Error("Use auto or webgl for the renderer.");
 
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
-  headless: process.env.MADRAS_HEADED !== "1",
+  headless: process.env.CHENNAI_HEADED !== "1",
   args: hardware
     ? ["--enable-unsafe-webgpu", "--use-angle=vulkan", "--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan"]
     : ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
@@ -18,8 +18,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   const url = new URL("/play", baseURL);
   url.searchParams.set("diagnostics", "1");
-  if (process.env.MADRAS_PROFILE === "fixture") url.searchParams.set("fixture", "1");
-  if (process.env.MADRAS_QUALITY) url.searchParams.set("quality", process.env.MADRAS_QUALITY);
+  if (process.env.CHENNAI_PROFILE === "fixture") url.searchParams.set("fixture", "1");
+  if (process.env.CHENNAI_QUALITY) url.searchParams.set("quality", process.env.CHENNAI_QUALITY);
   if (backend === "webgl") url.searchParams.set("renderer", "webgl");
   await page.addInitScript(() => {
     window.longTasks = [];
@@ -34,7 +34,7 @@ try {
   const readyMs = Math.round(await page.evaluate(()=>performance.now()));
   await page.getByRole("button", { name: "Start driving" }).click({ timeout: 45_000 });
   const device = await page.evaluate(async () => {
-    const renderer = window.madrasDriveDiagnostics().backend;
+    const renderer = window.chennaiDriveDiagnostics().backend;
     if (renderer === "WebGPU") {
       const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
       const info = adapter?.info;
@@ -54,7 +54,7 @@ try {
     const dispatch = (code) => canvas.dispatchEvent(new KeyboardEvent("keydown", { code, bubbles: true }));
     function startRoute() {
       // The city uses the lane-following pilot over a continuous route. The fixture drives straight laps.
-      if (window.madrasDriveDiagnostics().city) { if (!window.piloted) { window.piloted = true; window.madrasDrivePilot(true); } return; }
+      if (window.chennaiDriveDiagnostics().city) { if (!window.piloted) { window.piloted = true; window.chennaiDrivePilot(true); } return; }
       dispatch("KeyR");
       dispatch("KeyW");
     }
@@ -71,11 +71,11 @@ try {
       let lastFrame = -1;
       let loops = 0;
       let distance = 0, still = 0, last, jitter = 0;
-      const startDistance = window.madrasDriveDiagnostics().distance;
+      const startDistance = window.chennaiDriveDiagnostics().distance;
       let peakTiles = 0;
       let peakDrawCalls = 0;
       function sample(now) {
-        const frame = window.madrasDriveDiagnostics();
+        const frame = window.chennaiDriveDiagnostics();
         if (frame.mode !== "driving") {
           reject(new Error(`Drive stopped during profiling (${frame.mode})`));
           return;

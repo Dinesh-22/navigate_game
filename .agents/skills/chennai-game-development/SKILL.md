@@ -1,6 +1,6 @@
 ---
 name: chennai-game-development
-description: Develop and optimize Madras Drive, a browser-based Chennai open-world game using Next.js App Router, TypeScript, Three.js WebGPURenderer, WebGL2 fallback and real-world geospatial data. Use for game initialization, procedural city generation, world streaming, vehicle physics, camera/input, shaders, visual quality, gameplay testing and rendering performance. Load only relevant technical references; do not invoke for unrelated repository edits.
+description: Develop and optimize Chennai Drive, a browser-based Chennai open-world game using Next.js App Router, TypeScript, Three.js WebGPURenderer, WebGL2 fallback and real-world geospatial data. Use for game initialization, procedural city generation, world streaming, vehicle physics, camera/input, shaders, visual quality, gameplay testing and rendering performance. Load only relevant technical references; do not invoke for unrelated repository edits.
 ---
 
 # Chennai game development
