@@ -1,12 +1,12 @@
 // Moves the git-ignored browser world between machines as one checksummed archive.
-//   node tools/world/bundle.mjs pack               writes data/raw/release/madras-world.tar.gz and prints its SHA-256
+//   node tools/world/bundle.mjs pack               writes data/raw/release/chennai-world.tar.gz and prints its SHA-256
 //   node tools/world/bundle.mjs unpack FILE SHA256 verifies the archive, then replaces public/world/generated
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 
 const [, , command, file, expected] = process.argv;
-const parent = "public/world", folder = `${parent}/generated`, output = "data/raw/release/madras-world.tar.gz";
+const parent = "public/world", folder = `${parent}/generated`, output = "data/raw/release/chennai-world.tar.gz";
 const hash = path => createHash("sha256").update(readFileSync(path)).digest("hex");
 const required = ["manifest.json", "navigation.json.gz", "places.json.gz", "streets.json.gz", "street-auto.glb", "person-man.glb", "electric-gt-0.glb"];
 function check(path) {

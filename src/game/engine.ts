@@ -672,9 +672,9 @@ export type GameEngine = Awaited<ReturnType<typeof createEngine>>;
 
 declare global {
   interface Window {
-    madrasDriveDiagnostics?: GameEngine["inspect"];
-    madrasDrivePilot?: GameEngine["setPilot"];
-    madrasDriveView?: GameEngine["view"];
-    madrasDrive?: GameEngine;
+    chennaiDriveDiagnostics?: GameEngine["inspect"];
+    chennaiDrivePilot?: GameEngine["setPilot"];
+    chennaiDriveView?: GameEngine["view"];
+    chennaiDrive?: GameEngine;
   }
 }

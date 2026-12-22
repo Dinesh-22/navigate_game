@@ -13,10 +13,10 @@ export default defineConfig({
     baseURL,
     viewport: { width: 1280, height: 800 },
     screenshot: "only-on-failure",
-    headless: process.env.MADRAS_HEADED !== "1",
+    headless: process.env.CHENNAI_HEADED !== "1",
     launchOptions: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
-      args: process.env.MADRAS_GPU === "hardware"
+      args: process.env.CHENNAI_GPU === "hardware"
         ? ["--enable-unsafe-webgpu", "--use-angle=vulkan", "--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan"]
         : ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
     },

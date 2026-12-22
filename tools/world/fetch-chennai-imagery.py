@@ -14,7 +14,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "data/raw/chennai/imagery"
 BBOX = (80.10, 12.82, 80.36, 13.26)
-UA = "MadrasDriveOpenData/0.1 (offline Chennai reference imagery; urllib)"
+UA = "ChennaiDriveOpenData/0.1 (offline Chennai reference imagery; urllib)"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 PANORAMAX = "https://api.panoramax.xyz/api"
 

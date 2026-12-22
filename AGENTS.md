@@ -1,7 +1,7 @@
-# Madras Drive — repository instructions
+# Chennai Drive — repository instructions
 
 ## Product and scope
-Build Madras Drive, an original, browser-first Chennai driving and exploration game. The first playable fixture includes a selectable car and motorcycle with distinct handling. Deliver a polished Marina Beach / Kamarajar Salai slice of roughly 2 × 2 km before expanding through data generation. Prioritize real street geometry, recognizable coastal scenery, Tamil/English signage and left-hand traffic. No backend, accounts, multiplayer or runtime AI in V1 unless requested.
+Build Chennai Drive, an original, browser-first Chennai driving and exploration game. The first playable fixture includes a selectable car and motorcycle with distinct handling. Deliver a polished Marina Beach / Kamarajar Salai slice of roughly 2 × 2 km before expanding through data generation. Prioritize real street geometry, recognizable coastal scenery, Tamil/English signage and left-hand traffic. No backend, accounts, multiplayer or runtime AI in V1 unless requested.
 
 Use [Bike NYC](https://bikenyc.netlify.app/) as a reference for browser-based street exploration. Aim for believable scale, detailed streetscapes, cohesive lighting and smooth camera motion. Create an original Chennai environment, vehicles, HUD and visual identity using original or appropriately licensed assets.
 

@@ -8,13 +8,13 @@ test("streams Chennai, drives with ambient traffic and routes across the city", 
   page.on("pageerror",error=>errors.push(error.message));
   await page.goto("/play?diagnostics=1");
   await expect(page.getByRole("button",{name:"Start driving"})).toBeEnabled({timeout:35000});
-  expect(await page.evaluate(()=>window.madrasDriveDiagnostics?.().city)).toBe(true);
-  expect(await page.evaluate(()=>window.madrasDriveDiagnostics?.().licensed)).toBe(true);
+  expect(await page.evaluate(()=>window.chennaiDriveDiagnostics?.().city)).toBe(true);
+  expect(await page.evaluate(()=>window.chennaiDriveDiagnostics?.().licensed)).toBe(true);
   await page.getByRole("button",{name:"Start driving"}).click();
   await page.keyboard.down("w");
   try {
     await page.waitForFunction(()=>{
-      const state=window.madrasDriveDiagnostics?.();
+      const state=window.chennaiDriveDiagnostics?.();
       return !!state && state.distance>12 && state.tiles>1 && state.traffic>1;
     });
   } finally {
@@ -29,7 +29,7 @@ test("streams Chennai, drives with ambient traffic and routes across the city", 
   await page.getByRole("list",{name:"Places"}).getByRole("button").first().click();
   await expect(page.getByRole("dialog")).toHaveCount(0,{timeout:20000});
   const [x,z]=approach(-946,-12754);
-  const spot=await page.evaluate(()=>window.madrasDriveDiagnostics!());
+  const spot=await page.evaluate(()=>window.chennaiDriveDiagnostics!());
   expect(Math.hypot(spot.x-x,spot.z-z)).toBeLessThan(3);
   await page.screenshot({path:info.outputPath("chennai-central.png")});
   await page.keyboard.press("m");

@@ -9,7 +9,7 @@ type Feed = {updated: number;segments: {kph:number;coordinates:Point[]}[]};
 export type Observation = {kph:number;coords:Point[]};
 
 function relayUrl(x:number,z:number,city:City) {
-  const configured = process.env.NEXT_PUBLIC_MADRAS_TRAFFIC_URL;
+  const configured = process.env.NEXT_PUBLIC_CHENNAI_TRAFFIC_URL;
   const localhost = ["localhost","127.0.0.1"].includes(window.location.hostname);
   if (!configured && !localhost) return;
   const url = new URL(configured ?? "http://127.0.0.1:4317/traffic");

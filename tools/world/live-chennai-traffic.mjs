@@ -2,7 +2,7 @@ import http from "node:http";
 
 const api = "https://api.reclaim.city/traffic/v1/chennai/speeds";
 const cache = new Map();
-const originOverride = process.env.MADRAS_WEB_ORIGIN;
+const originOverride = process.env.CHENNAI_WEB_ORIGIN;
 let lastRequest = 0;
 let pending = false;
 
@@ -37,7 +37,7 @@ const server = http.createServer(async (request, response) => {
       lat: location[0], lon: location[1], radius: "2300", when: "now", min_buses: "2", limit: "260",
     });
     const feed = await fetch(`${api}?${query}`, {
-      signal: AbortSignal.timeout(8_000), headers: { "user-agent": "MadrasDrive Chennai development preview" },
+      signal: AbortSignal.timeout(8_000), headers: { "user-agent": "ChennaiDrive Chennai development preview" },
     });
     if (!feed.ok) return reply(503, {});
     const result = await feed.json();
@@ -61,6 +61,6 @@ const server = http.createServer(async (request, response) => {
     pending = false;
   }
 });
-server.listen(Number(process.env.MADRAS_TRAFFIC_PORT ?? 4317), "127.0.0.1", () => {
-  console.log("Madras Drive traffic relay listening on loopback.");
+server.listen(Number(process.env.CHENNAI_TRAFFIC_PORT ?? 4317), "127.0.0.1", () => {
+  console.log("Chennai Drive traffic relay listening on loopback.");
 });

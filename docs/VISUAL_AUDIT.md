@@ -1,6 +1,6 @@
 # Visual audit
 
-`MADRAS_GPU=hardware node tests/shots.mjs <dir> [names]` captures fixed cameras. Images stay local under `test-results/`: `baseline/` is before the overhaul and `pass4/` is current. `film/`, `low/` and `webgl/` hold preset and fallback checks. Both references were rendered for comparison: Bike NYC's aerial loading view and Slop New York at street level.
+`CHENNAI_GPU=hardware node tests/shots.mjs <dir> [names]` captures fixed cameras. Images stay local under `test-results/`: `baseline/` is before the overhaul and `pass4/` is current. `film/`, `low/` and `webgl/` hold preset and fallback checks. Both references were rendered for comparison: Bike NYC's aerial loading view and Slop New York at street level.
 
 Subjective scores for the Marina district, out of 10:
 

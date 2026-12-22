@@ -4,7 +4,7 @@ import { chromium } from "@playwright/test";
 
 const out = process.argv[2] ?? "test-results/shots";
 const only = process.argv[3]?.split(",");
-const hardware = process.env.MADRAS_GPU === "hardware";
+const hardware = process.env.CHENNAI_GPU === "hardware";
 mkdirSync(out, { recursive: true });
 // name: [eye, target, time of day]
 const views = {
@@ -24,7 +24,7 @@ const views = {
 };
 const browser = await chromium.launch({
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
-  headless: process.env.MADRAS_HEADED !== "1",
+  headless: process.env.CHENNAI_HEADED !== "1",
   args: hardware
     ? ["--enable-unsafe-webgpu", "--use-angle=vulkan", "--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan"]
     : ["--enable-unsafe-webgpu", "--enable-unsafe-swiftshader"],
@@ -33,11 +33,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   page.on("pageerror", error => console.log("page error:", error.message));
   page.on("console", message => { if (message.type() === "error" && !message.text().includes("ERR_FAILED")) console.log("console:", message.text().slice(0, 400)); });
-  const url = new URL("/play?diagnostics=1", process.env.MADRAS_URL ?? "http://127.0.0.1:4173");
-  if (process.env.MADRAS_RENDERER) url.searchParams.set("renderer", process.env.MADRAS_RENDERER);
+  const url = new URL("/play?diagnostics=1", process.env.CHENNAI_URL ?? "http://127.0.0.1:4173");
+  if (process.env.CHENNAI_RENDERER) url.searchParams.set("renderer", process.env.CHENNAI_RENDERER);
   // Keep runs repeatable and off the third-party speed feed.
   await page.route(route => route.hostname !== "127.0.0.1", route => route.abort());
-  if (process.env.MADRAS_QUALITY) url.searchParams.set("quality", process.env.MADRAS_QUALITY);
+  if (process.env.CHENNAI_QUALITY) url.searchParams.set("quality", process.env.CHENNAI_QUALITY);
   await page.goto(url.href);
   const start = page.getByRole("button", { name: "Start driving" });
   await start.waitFor({ timeout: 25000 });
@@ -50,10 +50,10 @@ try {
       await page.getByRole("combobox", { name: "Time of day" }).selectOption(time, { force: true });
       current = time;
     }
-    await page.evaluate(([a, b]) => window.madrasDriveView(a, b), [eye, at]);
+    await page.evaluate(([a, b]) => window.chennaiDriveView(a, b), [eye, at]);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${out}/${name}.png` });
-    const s = await page.evaluate(() => window.madrasDriveDiagnostics());
+    const s = await page.evaluate(() => window.chennaiDriveDiagnostics());
     console.log(name, s.backend, "draws", s.drawCalls, "tris", s.triangles, "tiles", s.tiles);
   }
 } finally {
