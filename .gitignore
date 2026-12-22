@@ -1,0 +1,56 @@
+# Dependencies and caches
+node_modules/
+/.pnpm-store/
+/.cache/
+/.turbo/
+.eslintcache
+__pycache__/
+*.py[cod]
+
+# Next.js and TypeScript output
+/.next/
+/out/
+/next-env.d.ts
+*.tsbuildinfo
+
+# Tests and profiling artifacts
+/coverage/
+/playwright-report/
+/playwright/.cache/
+/playwright/.auth/
+/test-results/
+
+# Offline world downloads and generated working files
+/data/raw/
+/data/processed/
+/tools/world/.cache/
+/public/world/generated/
+*.osm.pbf
+*.osm.bz2
+*.osm.gz
+!/tests/fixtures/**/*.osm.pbf
+!/tests/fixtures/**/*.osm.bz2
+!/tests/fixtures/**/*.osm.gz
+
+# Installed skills and local agent state
+/.agents/skills/*
+!/.agents/skills/chennai-game-development/
+/.codex/cache/
+/.codex/config.local.toml
+
+# Local configuration, credentials and logs
+.env
+.env.*
+!.env*.example
+!.env*.sample
+!.env*.template
+/.aws/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor and operating system files
+/.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,316 @@
+:root {
+  color-scheme: dark;
+  --ink: #f9ebd8;
+  --muted: #d3c2ae;
+  --accent: #f4ab72;
+  --panel: #211f1a;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { min-height: 100%; margin: 0; }
+body { background: #1e2526; color: var(--ink); font: 15px/1.5 Arial, sans-serif; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; }
+:focus-visible { outline: 2px solid #ffe5a9; outline-offset: 5px; }
+
+.game { position: relative; isolation: isolate; min-height: 100svh; overflow: clip; background: #262b2a; }
+.scene, .scene-scrim { position: absolute; inset: 0; }
+.scene { z-index: -3; }
+.scene canvas { width: 100%; height: 100%; display: block; outline: none; }
+.scene-scrim {
+  z-index: -2;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgb(18 19 18 / 94%) 0%, rgb(19 18 17 / 78%) 26%, rgb(25 23 21 / 27%) 55%, transparent 77%),
+    linear-gradient(0deg, rgb(21 18 16 / 82%), transparent 28%),
+    linear-gradient(180deg, rgb(23 20 19 / 62%), transparent 20%);
+}
+.game[data-state="driving"] { height: 100svh; }
+.game[data-state="driving"] .scene-scrim {
+  background: linear-gradient(180deg, rgb(19 24 25 / 68%), transparent 18%),
+    linear-gradient(0deg, rgb(19 24 25 / 67%), transparent 25%);
+}
+.topbar, .bottom-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  margin-inline: clamp(20px, 4vw, 68px);
+  z-index: 1;
+}
+.topbar { min-height: 76px; border-bottom: 1px solid rgb(255 237 210 / 28%); }
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 11px;
+  font: 800 24px/1 var(--display);
+  letter-spacing: 0.065em;
+}
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  background: var(--accent);
+  transform: skewX(-18deg);
+  display: inline-block;
+  clip-path: polygon(0 0, 40% 0, 40% 55%, 58% 55%, 58% 0, 100% 0, 100% 100%, 0 100%);
+}
+.route-label, .backend, .fixture-note, .heading, .speed span {
+  font: 700 11px/1.2 var(--mono);
+  letter-spacing: 0.105em;
+}
+.route-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.route-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.route-divider { display: inline-block; height: 1px; width: 13px; background: currentColor; opacity: 0.64; }
+.top-actions { display: flex; gap: 12px; align-items: center; }
+.backend, .quiet-button {
+  border: 1px solid rgb(255 237 210 / 42%);
+  border-radius: 3px;
+  color: var(--ink);
+  background: rgb(30 28 22 / 58%);
+  padding: 8px 11px;
+  white-space: nowrap;
+}
+.quiet-button { font: 700 12px/1.2 var(--mono); }
+.quiet-button span { margin-left: 6px; }
+.quiet-button:hover, .secondary-button:hover { background: #3d3229; }
+
+.garage {
+  margin-left: clamp(20px, 6.2vw, 112px);
+  padding-top: clamp(30px, 8.6vh, 110px);
+  padding-bottom: clamp(105px, 11vh, 138px);
+  width: min(380px, calc(100% - 40px));
+}
+.tamil-title {
+  color: var(--accent);
+  font: 600 15px/1.55 "Noto Sans Tamil", sans-serif;
+  margin: 0 0 12px 4px;
+}
+.garage h1 {
+  font: 800 clamp(6.4rem, 10.3vw, 10.2rem)/0.75 var(--display);
+  letter-spacing: -0.016em;
+  margin: 0;
+}
+.garage h1 em { font-style: normal; color: var(--accent); }
+.garage h1 span { color: var(--ink); }
+.intro {
+  max-width: 310px;
+  margin: 24px 0 24px 3px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.vehicle-picker { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
+.vehicle-picker legend {
+  font: 700 11px/1.2 var(--mono);
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  margin-bottom: 9px;
+}
+.vehicle-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vehicle-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  min-height: 61px;
+  border: 1px solid rgb(240 224 198 / 27%);
+  border-radius: 3px;
+  background: rgb(26 24 20 / 74%);
+  cursor: pointer;
+}
+.vehicle-option:has(:checked) { border-color: var(--accent); background: #3c2c23; }
+.vehicle-option:has(:focus-visible) { outline: 2px solid #ffe5a9; outline-offset: 3px; }
+.vehicle-option:hover { border-color: #edd5bb; }
+.vehicle-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.vehicle-selector { width: 12px; height: 12px; border: 1px solid #d9bda1; border-radius: 50%; flex-shrink: 0; }
+.vehicle-option:has(:checked) .vehicle-selector { border: 4px solid var(--accent); }
+.vehicle-option strong { display: block; font: 600 24px/0.9 var(--display); }
+.vehicle-option small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.primary-button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 52px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--accent);
+  color: #231a14;
+  font: 800 22px/1 var(--display);
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.primary-button:hover:not(:disabled) { background: #ffc496; }
+.primary-button:disabled { opacity: 0.72; }
+.primary-button span { font: 700 23px/1 Arial, sans-serif; }
+.bottom-bar {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  min-height: 62px;
+  padding-block: 11px;
+  border-top: 1px solid rgb(255 237 210 / 28%);
+  pointer-events: none;
+}
+.controls { display: flex; flex-wrap: wrap; gap: 7px 19px; font-size: 12px; color: #f1ddc9; }
+.controls > span { display: flex; gap: 3px; align-items: center; }
+kbd {
+  min-width: 19px;
+  text-align: center;
+  display: inline-block;
+  padding: 2px 4px;
+  border: 1px solid rgb(255 237 210 / 36%);
+  border-radius: 3px;
+  background: rgb(21 20 18 / 64%);
+  font: 700 10px/1.25 var(--mono);
+}
+kbd:last-of-type { margin-right: 4px; }
+.fixture-note { color: #f1d6bc; text-align: right; }
+
+.drive-hud { pointer-events: none; }
+.heading {
+  position: absolute;
+  left: 50%;
+  top: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 3px;
+  background: rgb(24 25 23 / 82%);
+}
+.heading-tick { width: 9px; height: 1px; background: var(--accent); opacity: 0.65; }
+.speed {
+  position: absolute;
+  right: clamp(20px, 4vw, 68px);
+  bottom: 81px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 8px 15px 11px;
+  border-right: 2px solid var(--accent);
+  background: linear-gradient(90deg, transparent, rgb(21 24 22 / 85%));
+  min-width: 120px;
+}
+.speed output { font: 800 70px/0.8 var(--display); font-variant-numeric: tabular-nums; }
+.speed span { color: var(--accent); margin-top: 7px; }
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: rgb(20 18 14 / 70%);
+  padding: 20px;
+}
+.modal { width: min(100%, 380px); background: var(--panel); color: var(--ink); border: 1px solid #8f7963; padding: 24px; border-radius: 4px; }
+.modal h1 { font: 800 46px/0.9 var(--display); text-transform: uppercase; margin: 0 0 20px; }
+.modal p { color: var(--muted); margin: -4px 0 18px; }
+.secondary-button {
+  width: 100%;
+  min-height: 43px;
+  margin-top: 8px;
+  border: 1px solid #8f7963;
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  padding: 7px 15px;
+}
+.startup { padding: 24px clamp(20px, 4vw, 68px); }
+.startup p { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 730px) {
+  .route-label { display: none; }
+  .garage h1 { font-size: clamp(5.25rem, 18vw, 7rem); }
+  .scene-scrim {
+    background: linear-gradient(90deg, rgb(17 18 17 / 84%), rgb(24 22 19 / 42%) 72%, transparent),
+      linear-gradient(0deg, rgb(17 18 17 / 88%), transparent 52%);
+  }
+  .fixture-note { display: none; }
+}
+@media (max-height: 760px) {
+  .garage { padding-top: 38px; }
+  .garage h1 { font-size: clamp(5.1rem, 12vh, 8rem); }
+  .intro { margin-block: 18px; }
+}
+@media (max-width: 420px) {
+  .topbar { min-height: 62px; gap: 8px; }
+  .wordmark { font-size: 21px; }
+  .top-actions { gap: 6px; }
+  .backend, .quiet-button { padding: 7px; }
+  .heading { top: 76px; }
+}
+
+/* Chennai's driving HUD and full city map */
+.garage-options { display:flex; align-items:end; justify-content:space-between; gap:12px; margin:0 0 17px; }
+.garage-options label, .city-map footer label { display:grid; gap:5px; color:var(--muted); font:700 11px/1.2 var(--mono); }
+.garage-options select, .city-map select {
+  background:#23292a; color:var(--ink); border:1px solid #67716b; border-radius:3px; padding:7px 8px; font:13px Arial,sans-serif;
+}
+.route-label { text-transform:uppercase; }
+.fixture-note[href] { pointer-events:auto; text-decoration:none; }
+.drive-map { position:absolute; bottom:83px; left:clamp(20px,4vw,68px); display:grid; gap:6px; pointer-events:auto; }
+.mini-map { display:grid; padding:0; border:1px solid #c1a88a9e; border-radius:4px; overflow:hidden; color:var(--ink); background:#182729ec; text-align:left; }
+.mini-map canvas { display:block; width:clamp(148px,19vw,228px); height:auto; }
+.mini-map > span { padding:6px 8px; display:flex; justify-content:space-between; align-items:center; gap:7px; font:700 10px/1.2 var(--mono); color:#f5d9b6; }
+.mini-map small { color:#efab75; font:inherit; }
+.traffic-label, .route-status { width:fit-content; border-radius:2px; background:#1b2424e8; color:#e3d8cb; padding:3px 6px; font-size:10px; }
+.traffic-label a { color:#f2d4aa; }
+.map-backdrop { position:absolute; z-index:4; inset:0; display:grid; place-items:center; background:#142128e8; padding:clamp(10px,3vw,36px); }
+.city-map { display:flex; flex-direction:column; width:min(940px,100%); height:min(810px,94svh); min-height:0; border:1px solid #60716a; border-radius:5px; background:#253338; box-shadow:0 18px 65px #101a20; overflow:hidden; }
+.city-map header, .city-map footer { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:10px 18px; }
+.city-map h2 { margin:0; text-transform:uppercase; font:800 38px/0.9 var(--display); }
+.city-map header p { margin:4px 0 0; color:#d6c9b3; font-size:12px; }
+.city-map-view { flex:1; min-height:0; position:relative; border-block:1px solid #6b847c70; }
+.city-map-view canvas { display:block; width:100%; height:100%; cursor:crosshair; touch-action:none; }
+.city-map-view canvas[data-dragging="true"] { cursor:grabbing; }
+.map-controls { position:absolute; display:grid; right:12px; bottom:12px; gap:5px; }
+.map-controls .quiet-button { background:#1a262ce6; text-align:left; padding:7px; }
+.map-north { position:absolute; pointer-events:none; left:14px; top:10px; padding:2px 6px; background:#182a30; color:#f4d9b9; font-family:var(--mono); }
+.city-map footer a { color:#ebd4b6; font-size:11px; align-self:end; }
+@media (max-width:600px) {
+  .drive-map { bottom:94px; }
+  .top-actions .backend { display:none; }
+  .city-map header,.city-map footer { padding-inline:10px; }
+}
+
+.game[data-city-loading="true"] {
+  background: #263b3e;
+}
+.game[data-city-loading="true"]::before {
+  content: "";
+  position:absolute;
+  inset:-15% -9%;
+  z-index:-3;
+  background: #263b3e url("/world/generated/map.webp") center/auto 115% no-repeat;
+  opacity:0.75;
+  transform:perspective(1000px) rotateX(16deg) rotateZ(-12deg) scale(1.15);
+  animation: city-discovery 2s ease-out both;
+}
+@keyframes city-discovery { from { opacity:0.25; transform:perspective(1000px) rotateX(23deg) rotateZ(-16deg) scale(1.25); } }
+@media (prefers-reduced-motion: reduce) {
+  .game[data-city-loading="true"]::before { animation:none; }
+}
+.map-route-summary { color: var(--accent); font-size: 13px; text-align: center; }
+.game[data-moving="true"] .scene { opacity: 0.23; }
+.scene { transition: opacity 300ms ease; }
+@media (prefers-reduced-motion: reduce) { .scene { transition:none; } }
