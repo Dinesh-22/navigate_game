@@ -24,7 +24,7 @@ import { createPipeline, QUALITY, type Quality } from "./quality";
 import { createLiveTraffic } from "./live-traffic";
 import type { TimeOfDay } from "./coastal-light";
 import { tileId, type Point, type Spawn } from "../world/chennai";
-import { findArrival, findOutlook } from "../world/arrival";
+import { type Arrival, facing, findArrival, findClearing } from "../world/arrival";
 import { approach, landmarkAt, LANDMARKS, replaced } from "../world/landmarks";
 
 export type Backend = "WebGPU" | "WebGL 2";
@@ -396,22 +396,28 @@ export async function createEngine(
         if (!found) return false;
         [x, z] = found;
       }
-      const sight = landmarkAt(x, z);
+      const sight = landmarkAt(x, z), goal: Point = sight ? [sight.x, sight.z] : [x, z];
       [x, z] = approach(x, z);
       const streets = () => cityStream!.roads().filter(r => !replaced((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, LANDMARKS, 2));
       bound = [x, z];
       try {
       await cityStream.warm(x, z);
       if (ticket !== trip) return false;
-      let arrival = findArrival(streets(), x, z);
-      if (!arrival || arrival.gap > 60) {
-        // The closest street may be across a tile edge.
-        await cityStream.settle(x, z);
-        if (ticket !== trip) return false;
+      let arrival: Arrival | undefined;
+      if (sight && sight.kind !== "bridge") arrival = { x, z, heading: facing(x, z, ...goal), gap: 0 };
+      else {
         arrival = findArrival(streets(), x, z);
+        // A closer street may lie across the tile edge.
+        const edge = Math.min(x - Math.floor(x / size) * size, z - Math.floor(z / size) * size), far = Math.min(edge, size - Math.max(x - Math.floor(x / size) * size, z - Math.floor(z / size) * size));
+        if (!arrival || arrival.gap > Math.max(20, far)) {
+          await cityStream.settle(x, z);
+          if (ticket !== trip) return false;
+          arrival = findArrival(streets(), x, z);
+        }
+        // Beaches, parks and campuses: stop right beside the place instead of on a distant road.
+        if (!arrival || arrival.gap > 40) arrival = findClearing(cityStream.tiles().flatMap(t => t[1]), x, z, (a, b) => cityStream!.ready(a, b) && !replaced(a, b, LANDMARKS, 5)) ?? arrival;
       }
       if (!arrival || arrival.gap > 1200) return false;
-      if (sight) arrival = findOutlook(streets(), sight.x, sight.z, sight.turn, Math.max(sight.width, sight.depth, (sight.tower ?? sight.height) * 1.3)) ?? arrival;
       bound = [arrival.x, arrival.z];
       await cityStream.warm(arrival.x, arrival.z);
       if (ticket !== trip) return false;

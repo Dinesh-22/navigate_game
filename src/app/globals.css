@@ -384,3 +384,7 @@ kbd:last-of-type { margin-right: 4px; }
   .vehicle-option { min-height: 36px; padding: 5px 9px; }
   .vehicle-option small { display: none; }
 }
+
+.credits { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 12px; text-align: left; }
+.credits summary { cursor: pointer; }
+.credits a { color: var(--accent); }

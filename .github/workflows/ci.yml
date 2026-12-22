@@ -1,0 +1,81 @@
+name: CI and deploy
+
+on:
+  push:
+    branches: [main, marina-overhaul]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  # Runs only after the repository variable VERCEL_ENABLED is set to "true". See docs/DEPLOYMENT.md.
+  deploy:
+    needs: verify
+    if: >-
+      vars.VERCEL_ENABLED == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      TARGET: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      PROD: ${{ github.event_name == 'push' && '--prod' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch the generated Chennai world
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ vars.WORLD_DATA_TAG }}
+          SHA256: ${{ vars.WORLD_DATA_SHA256 }}
+        run: |
+          test -n "$TAG" && test -n "$SHA256" || { echo "::error::Set WORLD_DATA_TAG and WORLD_DATA_SHA256. See docs/DEPLOYMENT.md."; exit 1; }
+          gh release download "$TAG" --pattern madras-world.tar.gz --dir "$RUNNER_TEMP"
+          node tools/world/bundle.mjs unpack "$RUNNER_TEMP/madras-world.tar.gz" "$SHA256"
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@69.7.0
+      - run: vercel pull --yes --environment="$TARGET" --token="$VERCEL_TOKEN"
+      - run: vercel build $PROD --token="$VERCEL_TOKEN"
+      - name: Deploy
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt $PROD --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check that the city data is live
+        if: github.event_name == 'push'
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --output /dev/null "${{ steps.deploy.outputs.url }}/play" ||
+            echo "::warning::The deployment URL is protected or not ready. Open the production domain to check."

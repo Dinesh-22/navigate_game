@@ -1,23 +1,27 @@
-import type { Road } from "./chennai";
+import type { Road, Tile } from "./chennai";
 
 export type Arrival = { x: number; z: number; heading: number; gap: number };
 
-/** Kerb-lane position with a landmark up ahead, so visitors arrive looking at it. */
-export function findOutlook(roads: Road[], x: number, z: number, turn: number, size: number): Arrival | undefined {
-  let best: Arrival | undefined, score = 130;
-  const ideal = size / 2 + 48, fx = Math.sin(turn * Math.PI / 180), fz = Math.cos(turn * Math.PI / 180);
-  for (const [ax, az, bx, bz, width, kind, oneWay, bridge] of roads) {
-    const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
-    if (bridge || kind > 6 || length < 6 || Math.hypot((ax + bx) / 2 - x, (az + bz) / 2 - z) > ideal * 2.4 + length) continue;
-    const tx = dx / length, tz = dz / length, side = Math.max(0, Math.min(width / 2 - 1.6, oneWay ? width / 2 - 2 : width / 4));
-    for (let along = 3; along < length; along += 6) for (const way of oneWay ? [1] : [1, -1]) {
-      const px = ax + tx * along + tz * way * side, pz = az + tz * along - tx * way * side, ox = x - px, oz = z - pz, gap = Math.hypot(ox, oz) || 1;
-      const ahead = Math.acos(Math.max(-1, Math.min(1, (ox * tx + oz * tz) * way / gap))) * 180 / Math.PI, facade = Math.acos(Math.max(-1, Math.min(1, -(ox * fx + oz * fz) / gap))) * 180 / Math.PI;
-      const cost = Math.abs(gap - ideal) * (gap < ideal ? 1.4 : 0.45) + Math.max(0, ahead - 12) * 1.5 + facade * 0.45 + (kind > 5 ? 12 : 0) + (width < 4.7 ? 8 : 0);
-      if (cost < score) { score = cost; best = { x: px, z: pz, heading: Math.atan2(-tx * way, -tz * way), gap }; }
+/** Heading that points a vehicle at a target. */
+export const facing = (x: number, z: number, tx: number, tz: number) => Math.atan2(x - tx, z - tz);
+
+/** Open ground right beside a place, facing it, for parks, beaches and campuses with no road close by. */
+export function findClearing(buildings: Tile[1], x: number, z: number, open: (x: number, z: number) => boolean = () => true): Arrival | undefined {
+  const near = buildings.filter(([, , ring]) => ring.some(([a, b]) => Math.hypot(a - x, b - z) < 260)), room = 4.5;
+  const blocked = (px: number, pz: number) => near.some(([, , ring]) => {
+    let hit = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[j], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(px - ax - dx * t, pz - az - dz * t) < room) return true;
+      if (az > pz !== bz > pz && px < (bx - ax) * (pz - az) / (bz - az) + ax) hit = !hit;
     }
+    return hit;
+  });
+  for (let gap = 14; gap <= 90; gap += 6) for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2, px = x + Math.sin(a) * gap, pz = z + Math.cos(a) * gap;
+    if (open(px, pz) && !blocked(px, pz)) return { x: px, z: pz, heading: facing(px, pz, x, z), gap };
   }
-  return best;
 }
 
 /** Kerb-lane position on the closest drivable ground-level street, facing with left-hand traffic. */

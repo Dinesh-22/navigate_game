@@ -11,6 +11,7 @@ import { CityMap, type Pick } from "./city-map";
 import { MiniMap } from "./mini-map";
 import { TouchControls } from "./touch-controls";
 import { type Atlas, loadAtlas } from "../world/atlas";
+import { approach } from "../world/landmarks";
 import type { City, Point, Spawn } from "../world/chennai";
 import { routeCue, type Route } from "../world/navigation";
 
@@ -39,6 +40,11 @@ function direction(heading: number) {
   return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(heading / 45) % 8];
 }
 
+const CREDITS = [
+  ["Autorickshaw", "IanWhittaker", "51e82b5a013e4eb182a5ba69cef13b5a"], ["Public Transit Bus", "magi", "a98feaf5731b48feb0434896a94fdc4e"], ["Pulsar 135 LS", "EmanuelRestrepoVelez", "36d04d99171e4d59b540c25d8650dbd5"],
+  ["Casual Male", "manoeldarochadeoliveira", "caac59c9b30c4c428a3116d3f7ec8748"], ["Sari figure", "abhiaimer", "895a6682c82245058f408da36a80cb75"],
+] as const;
+
 export default function Game() {
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<GameEngine | null>(null);
@@ -57,6 +63,8 @@ export default function Game() {
   const [mapOpen, setMapOpen] = useState(false);
   const [time, setTime] = useState<TimeOfDay>("morning");
   const [destination, setDestination] = useState<Point>();
+  /** Pin that stays on the maps after an instant trip. */
+  const [visited, setVisited] = useState<Point>();
   const [route, setRoute] = useState<Route>();
   const [routeStatus, setRouteStatus] = useState("");
   const navigator = useRef<Worker | null>(null);
@@ -213,6 +221,7 @@ export default function Game() {
     try {
       await engine.current?.chooseSpawn(id);
       setZone(selected);
+      setVisited(undefined);
       if(destination) askRoute(destination,[selected.x,selected.z]);
     } catch {
       setError("This neighborhood could not be loaded. Restart the renderer to try again.");
@@ -228,6 +237,7 @@ export default function Game() {
       const arrived = await engine.current?.travel(point[0], point[1], name, tamil);
       if (!arrived) { setRouteStatus("No drivable street near there. Pick a spot on land."); return; }
       clearRoute();
+      setVisited(point);
       setZone({ id: "place", name, tamil, street: "", x: point[0], z: point[1], heading: 0 });
       setMapOpen(false);
       drive();
@@ -353,7 +363,7 @@ export default function Game() {
             {cue && <div className="route-cue"><b aria-hidden="true">{cue.symbol}</b><span>{cue.text}</span><em>{cue.metres >= 1000 ? `${(cue.metres / 1000).toFixed(1)} km` : `${Math.round(cue.metres / 10) * 10} m`}</em></div>}
             {routeStatus && <span className="route-status" role="status">{routeStatus}</span>}
             <div className="drive-place">
-              <MiniMap city={city} engine={live} atlas={atlas} route={route} target={destination} open={openMap} />
+              <MiniMap city={city} engine={live} atlas={atlas} route={route} target={destination ?? visited} open={openMap} />
               {place.street || place.area ? <div className="street-name"><strong>{place.street || place.area}</strong>
                 <span>{[place.cross && place.street && `at ${place.cross}`, place.street && place.area].filter(Boolean).join(", ")}</span></div> : null}
             </div>
@@ -375,8 +385,8 @@ export default function Game() {
       {notice && isDriving && <div key={notice.id} className="notice" role="status">{notice.text}</div>}
 
       {mapOpen && city && telemetry && (
-        <CityMap city={city} atlas={atlas} coverage={coverage} status={routeStatus} position={telemetry} target={destination} route={route} busy={moving} close={closeMap}
-          travel={pick => void goTo(pick)} navigate={({ point }) => { setDestination(point); askRoute(point, [telemetry.x, telemetry.z]); }} />
+        <CityMap city={city} atlas={atlas} coverage={coverage} status={routeStatus} position={telemetry} target={destination ?? visited} route={route} busy={moving} close={closeMap}
+          travel={pick => void goTo(pick)} navigate={({ point }) => { const stop = approach(...point); setDestination(stop); askRoute(stop, [telemetry.x, telemetry.z]); }} />
       )}
 
       {screen === "paused" && !mapOpen && (
@@ -400,6 +410,9 @@ export default function Game() {
             <button ref={resumeButton} className="primary-button" onClick={resume}>Resume <span aria-hidden="true">↗</span></button>
             <button className="secondary-button" onClick={drive}>Restart drive</button>
             <button className="secondary-button" onClick={garage}>Choose vehicle</button>
+            <details className="credits"><summary>Model credits</summary>
+              <p>Street models under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for this game: {CREDITS.map(([name, author, id], i) => <span key={id}>{i > 0 && ", "}<a href={`https://sketchfab.com/3d-models/${id}`} target="_blank" rel="noreferrer">{name}</a> by {author}</span>)}. Other vehicles by tevy.dev, CC0.</p>
+            </details>
           </section>
         </div>
       )}

@@ -23,3 +23,15 @@ Road alignment, footprints, lighthouse size, signals, crossings and bus stops ar
 ## Lighting presets and post-processing
 
 Four presets drive sun, sky, fog, image-based light and exposure together through shared uniforms. High uses 4× MSAA and light bloom. Film adds half-resolution GTAO and supersampling. Temporal anti-aliasing was skipped because moving leaves and instanced traffic lack motion vectors. WebGL 2 renders directly without the post chain.
+
+## Landmarks as parametric shapes in the tile worker
+
+A dozen archetypes (station, palace, gopuram, church and so on) build 40 landmarks from one data row each. They reuse tile surfaces and materials, so streaming, shadows and disposal need no extra code. Mapped buildings and campus lanes inside a landmark's footprint are dropped. Footprints were fitted so that no main road crosses them.
+
+## Arrival spots
+
+Landmark arrivals are computed offline and checked in, because the nearest road is often behind the building. Other places use the nearest street within 40 m, then open ground beside the place.
+
+## Openly licensed people and street vehicles
+
+Hand-built figures did not look real. CC BY 4.0 models from Sketchfab, found through the Objaverse index, are optimised offline. The outputs stay out of git, and credits appear in the pause menu and ASSET_LICENSES.md.

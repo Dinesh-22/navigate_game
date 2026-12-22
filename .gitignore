@@ -54,3 +54,5 @@ pnpm-debug.log*
 *.swp
 .DS_Store
 Thumbs.db
+/.vercel/
+/public/world/.incoming/

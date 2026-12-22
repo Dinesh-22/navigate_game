@@ -15,7 +15,7 @@ const key = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, m => /[\u0B80-\u0BFF]/.test(m) ? m : "").toLowerCase().replace(/['’]/g, "").replace(/[.,()-]/g, " ").replace(/\s+/g, " ").trim();
 
 export function createAtlas(raw: Place[], [names, ways]: StreetData, famous: typeof FAMOUS = FAMOUS) {
-  const also = new Map<Place, string>(), heads = famous.map((f): Place => { const place: Place = [f.name, f.tamil, f.category, 0, f.x, f.z]; also.set(place, fold(f.also)); return place; });
+  const also = new Map<Place, string[]>(), heads = famous.map((f): Place => { const place: Place = [f.name, f.tamil, f.category, 0, f.x, f.z]; also.set(place, f.also.split(",").map(fold)); return place; });
   const titles = famous.map(f => new Set(fold(f.name).split(" ").filter(word => word.length > 4)));
   // The curated entry stands in for the same place as mapped.
   const places = [...heads, ...raw.filter(p => !heads.some((h, i) => Math.hypot(h[4] - p[4], h[5] - p[5]) < (fold(h[0]) === fold(p[0]) ? 1200 : 160) && (fold(h[0]) === fold(p[0]) || (h[2] === p[2] && fold(p[0]).split(" ").some(word => titles[i].has(word))))))];
@@ -69,8 +69,8 @@ export function createAtlas(raw: Place[], [names, ways]: StreetData, famous: typ
       if (!q) return [];
       const words = q.split(" "), hits: { place: Place; score: number }[] = [];
       for (const { place, text, also } of index) {
-        if (!words.every(word => text.includes(word) || also?.includes(word))) continue;
-        const match = text === q || text.startsWith(`${q} `) ? 0 : text.startsWith(q) ? 1 : text.includes(` ${q}`) || also?.includes(q) ? 2 : 3;
+        if (!words.every(word => text.includes(word) || also?.some(name => name.includes(word)))) continue;
+        const match = text === q || text.startsWith(`${q} `) || also?.some(name => name === q || name.startsWith(`${q} `)) ? 0 : text.startsWith(q) ? 1 : text.includes(` ${q}`) || also?.some(name => name.includes(q)) ? 2 : 3;
         hits.push({ place, score: match * 4 + (also === undefined ? place[3] : -5) + Math.min(3, Math.hypot(place[4] - x, place[5] - z) / 9000) });
       }
       return hits.sort((a, b) => a.score - b.score).slice(0, limit).map(hit => hit.place);
