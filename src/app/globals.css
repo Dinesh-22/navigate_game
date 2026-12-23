@@ -388,3 +388,15 @@ kbd:last-of-type { margin-right: 4px; }
 .credits { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 12px; text-align: left; }
 .credits summary { cursor: pointer; }
 .credits a { color: var(--accent); }
+
+/* Launch trailer */
+.garage-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.garage-actions .primary-button { flex:1 1 230px; width:auto; }
+.trailer-button { flex:1 0 auto; min-height:52px; padding:9px 16px; border:1px solid var(--accent); border-radius:3px; background:rgb(26 24 20 / 74%); color:var(--ink); font:700 20px/1 var(--display); white-space:nowrap; }
+.trailer-button span { margin-right:5px; color:var(--accent); font-size:15px; }
+.trailer-button:hover { background:#3c2c23; }
+.trailer { max-width:none; max-height:none; padding:0; border:0; background:none; color:var(--ink); }
+.trailer[open] { display:grid; justify-items:end; gap:12px; }
+.trailer::backdrop { background:rgb(10 9 7 / 93%); }
+.trailer video { display:block; width:min(92vw, calc((100svh - 110px) * 16 / 9)); aspect-ratio:16/9; border-radius:4px; background:#000; }
+@media (orientation:portrait) { .trailer video { width:min(92vw, calc((100svh - 110px) * 9 / 16)); aspect-ratio:9/16; } }

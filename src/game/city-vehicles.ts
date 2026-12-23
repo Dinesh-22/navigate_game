@@ -10,10 +10,23 @@ import { createRider } from "./rider";
 const axle = new Vector3(1, 0, 0), upright = new Vector3(0, 1, 0), column = new Vector3(0, 0, 1);
 const RAKE = new Vector3(0, Math.cos(0.42), -Math.sin(0.42));
 
-async function loadModel(id: string, lod: 0 | 1 | 2, renderer: WebGPURenderer) {
-  const ktx = new KTX2Loader().setTranscoderPath(`${CITY_URL}basis/`).setWorkerLimit(1).detectSupport(renderer);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
-  return loader.loadAsync(`${CITY_URL}${id}-${lod}.glb`).finally(() => ktx.dispose());
+export type ModelLoader = ReturnType<typeof createModelLoader>;
+/** One loader for every vehicle of a renderer, so all of them share a single texture decoder and worker. */
+export function createModelLoader(renderer: WebGPURenderer) {
+  let ktx: KTX2Loader | undefined, loader: GLTFLoader | undefined, loading = 0, closed = false;
+  // Stopping the worker mid-decode would leave that load waiting forever, so the last one to finish does it.
+  const release = () => { if (closed && !loading) { ktx?.dispose(); ktx = loader = undefined; } };
+  return {
+    async load(id: string, lod: 0 | 1 | 2) {
+      if (closed) throw new Error("The vehicle loader is closed.");
+      ktx ??= new KTX2Loader().setTranscoderPath(`${CITY_URL}basis/`).setWorkerLimit(1).detectSupport(renderer);
+      loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx);
+      loading++;
+      try { return await loader.loadAsync(`${CITY_URL}${id}-${lod}.glb`); }
+      finally { loading--; release(); }
+    },
+    dispose() { if (!closed) { closed = true; release(); } },
+  };
 }
 const materialsOf = (mesh: Mesh) => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Material[];
 
@@ -61,8 +74,8 @@ async function assemble(spec: Machine) {
 }
 
 export type VehicleModel = Awaited<ReturnType<typeof loadCityVehicle>>;
-export async function loadCityVehicle(spec: Machine, renderer: WebGPURenderer, people?: PeopleSource) {
-  const scene = spec.model ? await assemble(spec) : (await loadModel(spec.id, 0, renderer)).scene;
+export async function loadCityVehicle(spec: Machine, loader: ModelLoader, people?: PeopleSource) {
+  const scene = spec.model ? await assemble(spec) : (await loader.load(spec.id, 0)).scene;
   const car = spec.kind === "car", mirrored = car && !spec.model, group = new Group(), shell = new Group();
   // Sources face +z. Cars are also mirrored, which turns their left-hand-drive cabins into Indian right-hand drive.
   scene.rotation.y = Math.PI;
@@ -146,8 +159,8 @@ export async function loadCityVehicle(spec: Machine, renderer: WebGPURenderer, p
 
 const SKIP = /interior|leather|seat|floor|belt|screen|caliper|disc/;
 /** Flattens a low-detail model into one vertex-tinted geometry for instanced traffic. Faces -z. */
-export async function bakeTraffic(id: string, renderer: WebGPURenderer) {
-  const { scene } = await loadModel(id, id === "kei-van" || id === "hatchback" ? 1 : 2, renderer);
+export async function bakeTraffic(id: string, loader: ModelLoader) {
+  const { scene } = await loader.load(id, id === "kei-van" || id === "hatchback" ? 1 : 2);
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene), center = box.getCenter(new Vector3());
   const place = new Matrix4().makeRotationY(Math.PI).multiply(new Matrix4().makeTranslation(-center.x, -box.min.y, -center.z));
@@ -181,8 +194,8 @@ export async function bakeTraffic(id: string, renderer: WebGPURenderer) {
   return { geometry, length: box.max.z - box.min.z };
 }
 /** Low-detail garage model with its own materials, for instanced two-wheelers. */
-export async function loadTrafficParts(id: string, renderer: WebGPURenderer) {
-  const { scene } = await loadModel(id, 2, renderer);
+export async function loadTrafficParts(id: string, loader: ModelLoader) {
+  const { scene } = await loader.load(id, 2);
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene), turn = new Matrix4().makeRotationY(Math.PI).multiply(new Matrix4().makeTranslation(0, -box.min.y, -(box.min.z + box.max.z) / 2));
   const parts: { geometry: BufferGeometry; material: MeshStandardMaterial }[] = [];

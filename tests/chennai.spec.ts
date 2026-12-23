@@ -6,6 +6,8 @@ test("streams Chennai, drives with ambient traffic and routes across the city", 
   test.skip(!existsSync("public/world/generated/manifest.json"),"Generate the local Chennai dataset to run the city scenario.");
   const errors: string[]=[];
   page.on("pageerror",error=>errors.push(error.message));
+  // Every vehicle shares one texture decoder.
+  page.on("console",message=>{ if(message.text().includes("KTX2Loader")) errors.push(message.text()); });
   await page.goto("/play?diagnostics=1");
   await expect(page.getByRole("button",{name:"Start driving"})).toBeEnabled({timeout:35000});
   expect(await page.evaluate(()=>window.chennaiDriveDiagnostics?.().city)).toBe(true);

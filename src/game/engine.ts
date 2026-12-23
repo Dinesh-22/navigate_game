@@ -12,7 +12,7 @@ import { createPhysics, initializePhysics } from "./physics";
 import { contactMaterial } from "./surfaces";
 import { makeVehicle } from "./vehicle-model";
 import { createCityStream, loadCity } from "./city-stream";
-import { bakeTraffic, loadCityVehicle, loadStreetParts, loadTrafficParts, type VehicleModel } from "./city-vehicles";
+import { bakeTraffic, createModelLoader, loadCityVehicle, loadStreetParts, loadTrafficParts, type VehicleModel } from "./city-vehicles";
 import { createCityTraffic, type TrafficKind, type TrafficPart } from "./city-traffic";
 import { createCameraRig, type CameraMode } from "./camera-rig";
 import { atmosphere } from "./city-materials";
@@ -96,6 +96,7 @@ export async function createEngine(
   let people: ReturnType<typeof createPedestrians> | undefined;
   let rig: ReturnType<typeof createCameraRig> | undefined;
   let pipeline: ReturnType<typeof createPipeline>;
+  let loader: ReturnType<typeof createModelLoader> | undefined;
   const audio = createAudio();
   let removeZoneSign: (()=>void) | undefined;
   let disposed = false;
@@ -116,6 +117,7 @@ export async function createEngine(
     audio.dispose();
     pipeline?.dispose();
     cityStream?.dispose();
+    loader?.dispose();
     physics?.dispose();
     releaseScene(scene);
     canvas.remove();
@@ -158,6 +160,7 @@ export async function createEngine(
     renderer.shadowMap.type = PCFShadowMap;
     renderer.shadowMap.enabled = Boolean(city);
 
+    const vehicles = loader = createModelLoader(renderer);
     const backend: Backend = "isWebGPUBackend" in renderer.backend ? "WebGPU" : "WebGL 2";
     const fixture = city ? null : buildFixture();
     const world = createPhysics(fixture ? [...fixture.buildings, ...fixture.walls] : []);
@@ -184,6 +187,7 @@ export async function createEngine(
     const controls: DriverInput = { throttle: 0, brake: false, steer: 0, boost: false };
     const shown = { x: 0, z: 0, heading: 0, speed: 0, top: 1, boost: false };
     let time: TimeOfDay = "morning", lamps: boolean | undefined, trip = 0, bound: Point | undefined, showroom = 0;
+    let resting = false;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const camera = new PerspectiveCamera(63, 1, city ? 0.2 : 0.1, city ? 1500 : 610);
     rig = createCameraRig(camera, canvas, (...ray) => world.cameraFraction(...ray));
@@ -206,7 +210,7 @@ export async function createEngine(
       const known = models.get(id);
       if (known) return known;
       const spec = machine(id);
-      const made: Model = city ? await loadCityVehicle(spec, renderer, folk).catch(() => makeVehicle(spec.kind)) : makeVehicle(spec.kind);
+      const made: Model = city ? await loadCityVehicle(spec, vehicles, folk).catch(() => makeVehicle(spec.kind)) : makeVehicle(spec.kind);
       if (disposed) { made.dispose?.(); signal.throwIfAborted(); }
       const raced = models.get(id);
       if (raced) { made.dispose?.(); return raced; }
@@ -475,12 +479,12 @@ export async function createEngine(
     await select(spec.id);
     if (traffic && quality !== "low") for (const [slot, id] of BAKED) {
       // Traffic starts with simple shapes and upgrades as the detailed models arrive.
-      void bakeTraffic(id, renderer).then(({ geometry, length }) => { if (disposed) geometry.dispose(); else { traffic?.upgrade(slot, [{ geometry, dye: "paint" }], length); dirty = true; } }, () => {});
+      void bakeTraffic(id, vehicles).then(({ geometry, length }) => { if (disposed) geometry.dispose(); else { traffic?.upgrade(slot, [{ geometry, dye: "paint" }], length); dirty = true; } }, () => {});
     }
     if (traffic && quality !== "low") void populate(traffic).catch(() => {});
     /** Tamil Nadu buses, autos and two-wheelers, with people aboard. */
     async function populate(target: NonNullable<typeof traffic>) {
-      const [bus, auto, bike, scooter] = await Promise.all([loadStreetParts("street-bus"), loadStreetParts("street-auto"), loadStreetParts("street-bike"), loadTrafficParts("motor-scooter", renderer)]);
+      const [bus, auto, bike, scooter] = await Promise.all([loadStreetParts("street-bus"), loadStreetParts("street-auto"), loadStreetParts("street-bike"), loadTrafficParts("motor-scooter", vehicles)]);
       if (disposed) return;
       const cloth = folk && riderMaterial(folk.map);
       const aboard = (id: string, seats: Partial<NonNullable<Machine["rider"]>>[] = [{}]): TrafficPart[] => {
@@ -565,7 +569,7 @@ export async function createEngine(
           telemetryTime = 0;
           report();
         }
-      } else if (mode === "garage" && city && !still) {
+      } else if (mode === "garage" && city && !still && !resting) {
         showroom += dt;
         updateView(1, 0, true);
       } else if (!dirty) {
@@ -636,6 +640,8 @@ export async function createEngine(
         reset();
       },
       reset,
+      /** Holds the garage scene still while something covers it, such as the trailer. */
+      rest(value: boolean) { resting = value; },
       focus() { canvas.focus({ preventScroll: true }); },
       inspect() {
         return {

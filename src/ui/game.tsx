@@ -10,6 +10,7 @@ import type { Observation } from "../game/live-traffic";
 import { CityMap, type Pick } from "./city-map";
 import { MiniMap } from "./mini-map";
 import { TouchControls } from "./touch-controls";
+import { Trailer } from "./trailer";
 import { type Atlas, loadAtlas } from "../world/atlas";
 import { approach } from "../world/landmarks";
 import type { City, Point, Spawn } from "../world/chennai";
@@ -57,6 +58,7 @@ export default function Game() {
   const [coverage, setCoverage] = useState<Observation[]>([]);
   const [city, setCity] = useState<City>();
   const [zone, setZone] = useState<Spawn>();
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const [loadingText, setLoadingText] = useState("Loading Chennai map");
   const [quality, setQuality] = useState<Quality>("high");
   const [moving, setMoving] = useState(false);
@@ -191,6 +193,7 @@ export default function Game() {
   }, [attempt, say]);
 
   useEffect(() => { engine.current?.setRoute(route?.points); }, [route, live]);
+  useEffect(() => { live?.rest(trailerOpen); }, [trailerOpen, live]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(undefined), 1900);
@@ -349,10 +352,13 @@ export default function Game() {
                 onClick={() => { setPaint(i); engine.current?.setPaint(color); }} />)}
             </div>}
           </fieldset>
-          <button className="primary-button" onClick={drive} disabled={screen === "loading" || moving}>
-            {screen === "loading" ? loadingText : moving ? "Loading neighborhood…" : "Start driving"}
-            <span aria-hidden="true">↗</span>
-          </button>
+          <div className="garage-actions">
+            <button className="primary-button" onClick={drive} disabled={screen === "loading" || moving}>
+              {screen === "loading" ? loadingText : moving ? "Loading neighborhood…" : "Start driving"}
+              <span aria-hidden="true">↗</span>
+            </button>
+            <button className="trailer-button" onClick={() => setTrailerOpen(true)}><span aria-hidden="true">▶</span> Watch trailer</button>
+          </div>
           {screen === "loading" && <p role="status" className="sr-only">Initializing the 3D renderer</p>}
         </section>
       )}
@@ -388,6 +394,8 @@ export default function Game() {
         <CityMap city={city} atlas={atlas} coverage={coverage} status={routeStatus} position={telemetry} target={destination ?? visited} route={route} busy={moving} close={closeMap}
           travel={pick => void goTo(pick)} navigate={({ point }) => { const stop = approach(...point); setDestination(stop); askRoute(stop, [telemetry.x, telemetry.z]); }} />
       )}
+
+      {trailerOpen && <Trailer close={() => setTrailerOpen(false)} />}
 
       {screen === "paused" && !mapOpen && (
         <div className="modal-backdrop">
