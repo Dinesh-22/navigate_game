@@ -1,0 +1,12 @@
+node_modules/
+source-footage/
+audio/**/*.wav
+audio/**/*.flac
+audio/**/*.mp3
+exports/
+remotion/public/
+remotion/out/
+remotion/build/
+automation/obs-control/.obs-config/
+*.log
+audio/music/*.json
